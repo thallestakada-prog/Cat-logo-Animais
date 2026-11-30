@@ -1,0 +1,78 @@
+-- =============================================================================
+-- Schema SQL — Vitrine de Adoção de Cães (Supabase / PostgreSQL)
+-- Execute este script completo no SQL Editor do seu projeto Supabase.
+-- O script é idempotente: pode ser executado novamente com segurança.
+-- =============================================================================
+
+-- Extensão necessária para gen_random_uuid() (já ativa por padrão no Supabase)
+create extension if not exists "pgcrypto";
+
+-- -----------------------------------------------------------------------------
+-- 1. Tabela principal: public.caes
+-- -----------------------------------------------------------------------------
+create table if not exists public.caes (
+  id uuid primary key default gen_random_uuid(),
+  nome text,
+  sexo text not null check (sexo in ('Macho', 'Fêmea')),
+  idade text not null,
+  peso_aproximado numeric not null check (peso_aproximado > 0),
+  porte text not null check (porte in ('Pequeno', 'Médio', 'Grande')),
+  localizacao text not null,
+  historia text not null,
+  foto_url text not null,
+  status text not null default 'disponivel' check (status in ('disponivel', 'adotado')),
+  created_at timestamp with time zone not null default now()
+);
+
+comment on table public.caes is 'Cadastro de cães disponíveis e adotados na vitrine de adoção.';
+comment on column public.caes.nome is 'Nome do cão (opcional; quando nulo ou vazio a vitrine exibe "Aguardando um nome").';
+comment on column public.caes.peso_aproximado is 'Peso aproximado em quilogramas (kg).';
+comment on column public.caes.porte is 'Porte do animal: Pequeno, Médio ou Grande.';
+comment on column public.caes.localizacao is 'Local atual onde o cão se encontra (ex: Abrigo Municipal, Feira Viva o Centro, Lar Temporário).';
+comment on column public.caes.foto_url is 'URL pública da fotografia tratada salva no bucket fotos-caes.';
+
+-- Índices para acelerar filtros e ordenação na vitrine
+create index if not exists idx_caes_status on public.caes (status);
+create index if not exists idx_caes_porte on public.caes (porte);
+create index if not exists idx_caes_sexo on public.caes (sexo);
+create index if not exists idx_caes_localizacao on public.caes (localizacao);
+create index if not exists idx_caes_created_at on public.caes (created_at desc);
+
+-- -----------------------------------------------------------------------------
+-- 2. Segurança em Nível de Linha (RLS) para public.caes
+-- Leitura pública liberada para a vitrine; escrita restrita ao servidor via
+-- SUPABASE_SERVICE_ROLE_KEY (que ignora RLS com segurança no backend).
+-- -----------------------------------------------------------------------------
+alter table public.caes enable row level security;
+
+drop policy if exists "Leitura pública de cães" on public.caes;
+create policy "Leitura pública de cães"
+  on public.caes
+  for select
+  to anon, authenticated
+  using (true);
+
+-- -----------------------------------------------------------------------------
+-- 3. Bucket de armazenamento público: fotos-caes
+-- -----------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'fotos-caes',
+  'fotos-caes',
+  true,
+  10485760, -- 10 MB por imagem
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- Política de leitura pública para os objetos do bucket fotos-caes
+drop policy if exists "Leitura pública das fotos de cães" on storage.objects;
+create policy "Leitura pública das fotos de cães"
+  on storage.objects
+  for select
+  to public
+  using (bucket_id = 'fotos-caes');
