@@ -16,9 +16,9 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "CMTU Londrina — Vitrine de Adoção de Cães",
+  title: "CMTU Londrina — Vitrine de Adoção de Cães e Gatos",
   description:
-    "Programa de Adoção Responsável da CMTU Londrina (Companhia Municipal de Trânsito e Urbanização). Conheça os cães disponíveis, filtre por sexo, porte e local e entre em contato para adotar.",
+    "Programa de Adoção Responsável da CMTU Londrina (Companhia Municipal de Trânsito e Urbanização). Conheça cães e gatos disponíveis, filtre por espécie, sexo, porte e local e entre em contato para adotar.",
   icons: {
     icon: "/images/logo-cmtu.png",
   },

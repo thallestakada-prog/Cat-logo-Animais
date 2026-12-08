@@ -9,7 +9,9 @@ import {
 } from "react";
 import {
   AlertCircle,
+  Cat,
   CheckCircle2,
+  Dog,
   ImagePlus,
   Loader2,
   RefreshCw,
@@ -25,9 +27,11 @@ import {
 } from "@/lib/image-client";
 import {
   calcularPortePorPeso,
+  ESPECIES_VALIDAS,
   PORTES_VALIDOS,
   SEXOS_VALIDOS,
   type Cao,
+  type EspecieAnimal,
   type PorteCao,
   type ProcessamentoAnimalResultado,
   type SexoCao,
@@ -62,6 +66,7 @@ export function SmartUploadForm({
   const [biometricNote, setBiometricNote] = useState<string | null>(null);
 
   // Campos editáveis do formulário
+  const [especie, setEspecie] = useState<EspecieAnimal>("Cachorro");
   const [nome, setNome] = useState("");
   const [sexo, setSexo] = useState<SexoCao>("Macho");
   const [idade, setIdade] = useState("");
@@ -117,15 +122,21 @@ export function SmartUploadForm({
         if (data.avisoFoto) avisos.push(data.avisoFoto);
       }
 
+      const especieDetectada = data.especie ?? especie;
+      if (data.especie) {
+        setEspecie(data.especie);
+      }
+
       if (typeof data.pesoAproximado === "number" && data.pesoAproximado > 0) {
         setPeso(String(data.pesoAproximado));
         const porteSugerido =
-          data.porte ?? calcularPortePorPeso(data.pesoAproximado);
+          data.porte ??
+          calcularPortePorPeso(data.pesoAproximado, especieDetectada);
         setPorte(porteSugerido);
         setPorteManual(false);
         setBiometricNote(
           data.justificativaBiometrica ||
-            `Estimativa automática: ${data.pesoAproximado} kg (${porteSugerido})`
+            `Estimativa automática (${especieDetectada}): ${data.pesoAproximado} kg (${porteSugerido})`
         );
       } else if (data.avisoBiometria) {
         avisos.push(data.avisoBiometria);
@@ -178,18 +189,26 @@ export function SmartUploadForm({
     void handleFileSelected(file);
   }
 
+  function handleEspecieChange(novaEspecie: EspecieAnimal) {
+    setEspecie(novaEspecie);
+    const parsed = Number(peso.replace(",", "."));
+    if (!porteManual && Number.isFinite(parsed) && parsed > 0) {
+      setPorte(calcularPortePorPeso(parsed, novaEspecie));
+    }
+  }
+
   function handlePesoChange(value: string) {
     setPeso(value);
     const parsed = Number(value.replace(",", "."));
     if (!porteManual && Number.isFinite(parsed) && parsed > 0) {
-      setPorte(calcularPortePorPeso(parsed));
+      setPorte(calcularPortePorPeso(parsed, especie));
     }
   }
 
   async function handleRefinarHistoria() {
     if (historia.trim().length < 8) {
       setFormError(
-        "Escreva ao menos alguns tópicos sobre o cão antes de refinar com a IA."
+        "Escreva ao menos alguns tópicos sobre o animal antes de refinar com a IA."
       );
       return;
     }
@@ -202,6 +221,7 @@ export function SmartUploadForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rascunho: historia,
+          especie,
           nome,
           sexo,
           idade,
@@ -238,6 +258,7 @@ export function SmartUploadForm({
     setAiError(null);
     setAiWarnings([]);
     setBiometricNote(null);
+    setEspecie("Cachorro");
     setNome("");
     setSexo("Macho");
     setIdade("");
@@ -258,7 +279,7 @@ export function SmartUploadForm({
       !usarOriginal && treatedImage ? treatedImage : originalImage;
 
     if (!imagemEscolhida) {
-      setFormError("Envie uma fotografia do cão antes de publicar.");
+      setFormError("Envie uma fotografia do animal antes de publicar.");
       return;
     }
 
@@ -269,17 +290,17 @@ export function SmartUploadForm({
     }
 
     if (!idade.trim()) {
-      setFormError("Informe a idade aproximada do cão.");
+      setFormError("Informe a idade aproximada do animal.");
       return;
     }
 
     if (!localizacao.trim()) {
-      setFormError("Informe o local onde o cão se encontra.");
+      setFormError("Informe o local onde o animal se encontra.");
       return;
     }
 
     if (!historia.trim()) {
-      setFormError("Escreva a história do cão para a vitrine.");
+      setFormError("Escreva a história do animal para a vitrine.");
       return;
     }
 
@@ -289,6 +310,7 @@ export function SmartUploadForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          especie,
           nome: nome.trim() || null,
           sexo,
           idade: idade.trim(),
@@ -308,7 +330,9 @@ export function SmartUploadForm({
       }
 
       onCreated(data.cao);
-      onNotify("Cão cadastrado e publicado na vitrine com sucesso!");
+      onNotify(
+        `${especie} cadastrado e publicado na vitrine com sucesso!`
+      );
       resetForm();
     } catch (err) {
       const msg =
@@ -325,11 +349,11 @@ export function SmartUploadForm({
       <div className="panel-header">
         <div>
           <h2 id="cadastro-inteligente-title" className="panel-title">
-            Cadastro Inteligente com IA
+            Cadastro Inteligente com IA (Cães e Gatos)
           </h2>
           <p className="panel-subtitle">
-            Envie a foto do cão para gerar automaticamente o retrato em estúdio
-            minimalista e estimar peso e porte.
+            Envie a foto do cachorro ou gato para gerar o retrato em estúdio
+            minimalista e identificar automaticamente espécie, peso e porte.
           </p>
         </div>
 
@@ -359,7 +383,7 @@ export function SmartUploadForm({
           className={`dropzone ${isDragging ? "is-dragging" : ""}`}
           role="button"
           tabIndex={0}
-          aria-label="Arraste a foto do cão ou clique para selecionar"
+          aria-label="Arraste a foto do cão ou gato ou clique para selecionar"
           id="dog-photo-dropzone"
           onClick={() => fileInputRef.current?.click()}
           onKeyDown={(e) => {
@@ -379,12 +403,12 @@ export function SmartUploadForm({
             <UploadCloud size={26} />
           </div>
           <p className="dropzone-title">
-            Arraste a foto original do cão aqui ou clique para escolher
+            Arraste a foto do cachorro ou gato aqui ou clique para escolher
           </p>
           <p className="dropzone-hint">
             JPG, PNG ou WebP até 10 MB. A IA tratará o cenário preservando
-            rigorosamente as características do animal e estimará o peso
-            automaticamente.
+            rigorosamente as características do animal e estimará espécie, peso
+            e porte automaticamente.
           </p>
         </div>
       ) : (
@@ -417,7 +441,11 @@ export function SmartUploadForm({
             </div>
 
             {treatedImage && (
-              <div className="filter-pills" role="group" aria-label="Foto para publicação">
+              <div
+                className="filter-pills"
+                role="group"
+                aria-label="Foto para publicação"
+              >
                 <button
                   type="button"
                   className={`filter-pill ${!usarOriginal ? "is-active" : ""}`}
@@ -444,7 +472,7 @@ export function SmartUploadForm({
             >
               <div className="photo-preview-header">
                 <span className="photo-preview-label">Foto original</span>
-                {usarOriginal && (
+                {(usarOriginal || !treatedImage) && (
                   <span className="inline-badge disponivel">
                     <CheckCircle2 size={12} /> Selecionada
                   </span>
@@ -453,7 +481,7 @@ export function SmartUploadForm({
               <div className="photo-preview-frame">
                 <img
                   src={originalImage.dataUrl}
-                  alt="Foto original enviada do cão"
+                  alt="Foto original enviada do animal"
                 />
               </div>
             </div>
@@ -477,10 +505,10 @@ export function SmartUploadForm({
                 {processingAI ? (
                   <div className="ai-processing-overlay" aria-live="polite">
                     <Loader2 size={28} className="spin" color="#1d1c3e" />
-                    <strong>Tratando imagem e analisando porte...</strong>
+                    <strong>Tratando imagem e analisando animal...</strong>
                     <p>
                       O Gemini está preparando o fundo claro de estúdio e
-                      estimando o peso aproximado em paralelo.
+                      estimando espécie, peso e porte em paralelo.
                     </p>
                   </div>
                 ) : treatedImage ? (
@@ -543,6 +571,36 @@ export function SmartUploadForm({
 
       <form onSubmit={handleSubmit} style={{ marginTop: 22 }}>
         <div className="form-grid">
+          <div className="form-field full-width">
+            <span className="form-label">Espécie *</span>
+            <div className="segmented-group" role="group" aria-label="Espécie">
+              {ESPECIES_VALIDAS.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  className={`segmented-option ${
+                    especie === item ? "is-active" : ""
+                  }`}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 8,
+                  }}
+                  onClick={() => handleEspecieChange(item)}
+                  id={`cad-especie-${item.toLowerCase()}`}
+                >
+                  {item === "Gato" ? (
+                    <Cat size={16} aria-hidden="true" />
+                  ) : (
+                    <Dog size={16} aria-hidden="true" />
+                  )}
+                  {item}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="form-field">
             <label htmlFor="cad-nome" className="form-label">
               Nome
@@ -604,10 +662,10 @@ export function SmartUploadForm({
               id="cad-peso"
               type="number"
               step="0.1"
-              min="0.5"
+              min="0.2"
               max="120"
               className="form-input"
-              placeholder="Ex: 12.5"
+              placeholder={especie === "Gato" ? "Ex: 3.8" : "Ex: 12.5"}
               value={peso}
               onChange={(e) => handlePesoChange(e.target.value)}
               required
@@ -624,7 +682,8 @@ export function SmartUploadForm({
             <div className="form-label-row">
               <span className="form-label">Porte *</span>
               <span className="form-help">
-                Calculado automaticamente pelo peso (ou selecione manualmente)
+                Calculado automaticamente pelo peso e espécie (ou selecione
+                manualmente)
               </span>
             </div>
             <div className="segmented-group" role="group" aria-label="Porte">
@@ -736,7 +795,7 @@ export function SmartUploadForm({
             <textarea
               id="cad-historia"
               className="form-textarea"
-              placeholder="Escreva a história ou coloque tópicos rápidos (ex: resgatado na chuva, dócil com crianças, castrado, adora passear) e clique em 'Refinar texto com IA'..."
+              placeholder="Escreva a história ou coloque tópicos rápidos (ex: resgatado na chuva, carinhoso, castrado, usa caixa de areia) e clique em 'Refinar texto com IA'..."
               value={historia}
               onChange={(e) => setHistoria(e.target.value)}
               required

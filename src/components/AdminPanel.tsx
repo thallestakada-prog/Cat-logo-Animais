@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  Cat,
   Check,
   CheckCircle2,
   Clock,
+  Dog,
   ExternalLink,
   Loader2,
   LogOut,
@@ -26,8 +28,10 @@ import { SmartUploadForm } from "@/components/SmartUploadForm";
 import {
   formatarPeso,
   LOCAIS_SUGERIDOS_PADRAO,
+  obterEspecie,
   obterNomeExibicao,
   type Cao,
+  type EspecieAnimal,
   type StatusCao,
 } from "@/types/cao";
 
@@ -52,6 +56,9 @@ export function AdminPanel({
   const router = useRouter();
   const [caes, setCaes] = useState<Cao[]>(initialCaes);
   const [busca, setBusca] = useState("");
+  const [filtroEspecie, setFiltroEspecie] = useState<EspecieAnimal | "todos">(
+    "todos"
+  );
   const [filtroStatus, setFiltroStatus] = useState<StatusCao | "todos">("todos");
 
   const [editingCao, setEditingCao] = useState<Cao | null>(null);
@@ -73,7 +80,6 @@ export function AdminPanel({
     setToast({ message, isError });
   }
 
-  // Sugestões de locais: une locais já cadastrados no banco com sugestões padrão
   const locaisSugeridos = useMemo(() => {
     const mapa = new Map<string, string>();
     for (const cao of caes) {
@@ -92,16 +98,24 @@ export function AdminPanel({
   const contadores = useMemo(() => {
     let disponiveis = 0;
     let adotados = 0;
+    let cachorros = 0;
+    let gatos = 0;
     for (const cao of caes) {
       if (cao.status === "adotado") adotados += 1;
       else disponiveis += 1;
+      if (obterEspecie(cao.especie) === "Gato") gatos += 1;
+      else cachorros += 1;
     }
-    return { total: caes.length, disponiveis, adotados };
+    return { total: caes.length, disponiveis, adotados, cachorros, gatos };
   }, [caes]);
 
   const caesFiltrados = useMemo(() => {
     const termo = busca.trim().toLocaleLowerCase("pt-BR");
     return caes.filter((cao) => {
+      const especie = obterEspecie(cao.especie);
+      if (filtroEspecie !== "todos" && especie !== filtroEspecie) {
+        return false;
+      }
       if (filtroStatus !== "todos" && cao.status !== filtroStatus) {
         return false;
       }
@@ -110,11 +124,16 @@ export function AdminPanel({
           cao.nome?.trim() || "aguardando um nome"
         ).toLocaleLowerCase("pt-BR");
         const localTexto = cao.localizacao.toLocaleLowerCase("pt-BR");
-        return nomeTexto.includes(termo) || localTexto.includes(termo);
+        const especieTexto = especie.toLocaleLowerCase("pt-BR");
+        return (
+          nomeTexto.includes(termo) ||
+          localTexto.includes(termo) ||
+          especieTexto.includes(termo)
+        );
       }
       return true;
     });
-  }, [caes, busca, filtroStatus]);
+  }, [caes, busca, filtroEspecie, filtroStatus]);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -226,7 +245,7 @@ export function AdminPanel({
             Companhia Municipal de Trânsito e Urbanização • Londrina – PR
           </span>
           <span className="cmtu-topbar-tag">
-            Painel Administrativo • Adoção de Cães
+            Painel Administrativo • Adoção de Cães e Gatos
           </span>
         </div>
       </div>
@@ -318,14 +337,15 @@ export function AdminPanel({
                   Animais cadastrados
                 </h2>
                 <p className="panel-subtitle">
-                  Edite informações, atualize o local rapidamente, marque como
-                  adotado com um clique ou exclua registros.
+                  Edite informações de cães e gatos, atualize o local
+                  rapidamente, marque como adotado com um clique ou exclua
+                  registros.
                 </p>
               </div>
             </div>
 
             <div className="admin-list-controls">
-              <div className="search-field" style={{ maxWidth: 360 }}>
+              <div className="search-field" style={{ maxWidth: 320 }}>
                 <Search
                   size={16}
                   className="search-icon"
@@ -335,44 +355,87 @@ export function AdminPanel({
                   id="admin-search-input"
                   type="search"
                   className="search-input"
-                  placeholder="Filtrar por nome ou local..."
+                  placeholder="Filtrar por nome, espécie ou local..."
                   value={busca}
                   onChange={(e) => setBusca(e.target.value)}
                 />
               </div>
 
               <div
-                className="filter-pills"
-                role="group"
-                aria-label="Filtrar lista por status"
+                style={{
+                  display: "flex",
+                  gap: 10,
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                }}
               >
-                <button
-                  type="button"
-                  className={`filter-pill ${
-                    filtroStatus === "todos" ? "is-active" : ""
-                  }`}
-                  onClick={() => setFiltroStatus("todos")}
+                <div
+                  className="filter-pills"
+                  role="group"
+                  aria-label="Filtrar lista por espécie"
                 >
-                  Todos ({contadores.total})
-                </button>
-                <button
-                  type="button"
-                  className={`filter-pill ${
-                    filtroStatus === "disponivel" ? "is-active" : ""
-                  }`}
-                  onClick={() => setFiltroStatus("disponivel")}
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filtroEspecie === "todos" ? "is-active" : ""
+                    }`}
+                    onClick={() => setFiltroEspecie("todos")}
+                  >
+                    Todos ({contadores.total})
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filtroEspecie === "Cachorro" ? "is-active" : ""
+                    }`}
+                    onClick={() => setFiltroEspecie("Cachorro")}
+                  >
+                    Cachorros ({contadores.cachorros})
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filtroEspecie === "Gato" ? "is-active" : ""
+                    }`}
+                    onClick={() => setFiltroEspecie("Gato")}
+                  >
+                    Gatos ({contadores.gatos})
+                  </button>
+                </div>
+
+                <div
+                  className="filter-pills"
+                  role="group"
+                  aria-label="Filtrar lista por status"
                 >
-                  Disponíveis ({contadores.disponiveis})
-                </button>
-                <button
-                  type="button"
-                  className={`filter-pill ${
-                    filtroStatus === "adotado" ? "is-active" : ""
-                  }`}
-                  onClick={() => setFiltroStatus("adotado")}
-                >
-                  Adotados ({contadores.adotados})
-                </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filtroStatus === "todos" ? "is-active" : ""
+                    }`}
+                    onClick={() => setFiltroStatus("todos")}
+                  >
+                    Todos
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filtroStatus === "disponivel" ? "is-active" : ""
+                    }`}
+                    onClick={() => setFiltroStatus("disponivel")}
+                  >
+                    Disponíveis ({contadores.disponiveis})
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filtroStatus === "adotado" ? "is-active" : ""
+                    }`}
+                    onClick={() => setFiltroStatus("adotado")}
+                  >
+                    Adotados ({contadores.adotados})
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -380,7 +443,7 @@ export function AdminPanel({
               <div className="empty-state" style={{ margin: "12px auto" }}>
                 <p style={{ marginBottom: 0 }}>
                   {caes.length === 0
-                    ? "Nenhum cão cadastrado ainda. Utilize o formulário acima para publicar o primeiro animal."
+                    ? "Nenhum animal cadastrado ainda. Utilize o formulário acima para publicar o primeiro cachorro ou gato."
                     : "Nenhum registro corresponde ao filtro atual."}
                 </p>
               </div>
@@ -390,6 +453,8 @@ export function AdminPanel({
                   const { texto: nomeExibicao, semNome } = obterNomeExibicao(
                     cao.nome
                   );
+                  const especie = obterEspecie(cao.especie);
+                  const isGato = especie === "Gato";
                   const isBusy = busyId === cao.id;
                   const isEditingLocation = quickLocationId === cao.id;
                   const isConfirmingDelete = confirmDeleteId === cao.id;
@@ -411,6 +476,14 @@ export function AdminPanel({
                           >
                             {nomeExibicao}
                           </h3>
+                          <span className="inline-badge adotado">
+                            {isGato ? (
+                              <Cat size={12} aria-hidden="true" />
+                            ) : (
+                              <Dog size={12} aria-hidden="true" />
+                            )}
+                            {especie}
+                          </span>
                           <span className={`inline-badge ${cao.status}`}>
                             {cao.status === "adotado"
                               ? "Adotado"
@@ -433,7 +506,12 @@ export function AdminPanel({
                           </span>
 
                           {!isEditingLocation ? (
-                            <span style={{ color: "var(--ink-primary)", fontWeight: 500 }}>
+                            <span
+                              style={{
+                                color: "var(--ink-primary)",
+                                fontWeight: 500,
+                              }}
+                            >
                               <MapPin
                                 size={14}
                                 color="#2b5a9e"

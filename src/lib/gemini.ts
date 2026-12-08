@@ -1,7 +1,9 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import {
   calcularPortePorPeso,
+  ESPECIES_VALIDAS,
   PORTES_VALIDOS,
+  type EspecieAnimal,
   type PorteCao,
   type ProcessamentoAnimalResultado,
 } from "@/types/cao";
@@ -21,7 +23,7 @@ function createGeminiClient(): GoogleGenAI {
 
 /**
  * Tarefa 1: Tratamento Visual em Estúdio Minimalista via Gemini Image Editing.
- * Coloca o cão em um cenário claro, iluminado, neutro e minimalista preservando
+ * Coloca o cão ou gato em um cenário claro, iluminado, neutro e minimalista preservando
  * rigorosamente anatomia, pelagem, manchas, cores e expressão originais.
  */
 export async function tratarFotoStudio(
@@ -32,13 +34,13 @@ export async function tratarFotoStudio(
   const model = process.env.GEMINI_IMAGE_MODEL?.trim() || DEFAULT_IMAGE_MODEL;
 
   const prompt = [
-    "Você é um fotógrafo especializado em retratos de adoção de cães.",
-    "Edite esta fotografia colocando o cão em um cenário de estúdio fotográfico minimalista, limpo, claro, acolhedor e neutro (fundo infinito off-white/bege muito claro e suave, iluminação natural difusa de estúdio, sombra suave e realista no chão sob as patas).",
+    "Você é um fotógrafo especializado em retratos de adoção de cães e gatos.",
+    "Edite esta fotografia colocando o animal (cão ou gato) em um cenário de estúdio fotográfico minimalista, limpo, claro, acolhedor e neutro (fundo infinito off-white/bege muito claro e suave, iluminação natural difusa de estúdio, sombra suave e realista no chão sob as patas).",
     "REGRAS INEGOCIÁVEIS DE FIDELIDADE:",
-    "1. Preserve RIGOROSAMENTE a identidade exata do cachorro: mesma anatomia, proporções corporais, postura natural, formato das orelhas, focinho, olhos, expressão facial, textura da pelagem, cores e todas as manchas ou marcas individuais.",
-    "2. NÃO altere a raça, NÃO mude as cores da pelagem, NÃO idealize nem substitua o cão por outro animal.",
+    "1. Preserve RIGOROSAMENTE a identidade exata do animal: mesma espécie, anatomia, proporções corporais, postura natural, formato das orelhas, focinho, bigodes, olhos, expressão facial, textura da pelagem, cores e todas as manchas ou marcas individuais.",
+    "2. NÃO altere a espécie ou raça, NÃO mude as cores da pelagem, NÃO idealize nem substitua o animal por outro.",
     "3. Remova completamente o fundo original bagunçado, grades, coleiras rasgadas, mãos humanas ou objetos distrativos ao redor.",
-    "4. Enquadre o cachorro de forma centralizada e harmoniosa em composição quadrada (1:1), nítida, fotorealista e com aparência editorial natural.",
+    "4. Enquadre o animal de forma centralizada e harmoniosa em composição quadrada (1:1), nítida, fotorealista e com aparência editorial natural.",
   ].join("\n");
 
   const response = await ai.models.generateContent({
@@ -85,6 +87,7 @@ export async function tratarFotoStudio(
 }
 
 interface BiometriaResponse {
+  especie: EspecieAnimal;
   peso_aproximado: number;
   porte: PorteCao;
   justificativa: string;
@@ -92,7 +95,7 @@ interface BiometriaResponse {
 
 /**
  * Tarefa 2: Análise Biométrica Visual via Gemini com saída JSON estruturada.
- * Estima o peso aproximado em kg e sugere o porte (Pequeno, Médio ou Grande).
+ * Identifica a espécie (Cachorro ou Gato), estima o peso aproximado em kg e sugere o porte.
  */
 export async function analisarBiometria(
   imageBase64: string,
@@ -102,10 +105,12 @@ export async function analisarBiometria(
   const model = process.env.GEMINI_TEXT_MODEL?.trim() || DEFAULT_TEXT_MODEL;
 
   const prompt = [
-    "Analise cuidadosamente o cão nesta imagem para uma ficha de adoção.",
-    "Observe estrutura óssea, comprimento das patas, profundidade do tórax, proporção da cabeça e quaisquer referências visuais de escala no ambiente.",
-    "Estime o peso aproximado atual do animal em quilogramas (peso_aproximado, número decimal positivo com 1 casa decimal no máximo) e classifique o porte entre exatamente uma das opções: 'Pequeno' (até ~10 kg), 'Médio' (entre ~10 kg e ~25 kg) ou 'Grande' (acima de ~25 kg).",
-    "Forneça também uma justificativa breve em português (máximo 1 frase curta).",
+    "Analise cuidadosamente o animal nesta imagem para uma ficha de adoção de cães e gatos.",
+    "1. Identifique a espécie exata entre 'Cachorro' ou 'Gato'.",
+    "2. Observe estrutura óssea, comprimento das patas, profundidade do tórax, proporção da cabeça e referências visuais de escala.",
+    "3. Estime o peso aproximado atual do animal em quilogramas (peso_aproximado, número decimal positivo com 1 casa decimal no máximo).",
+    "4. Classifique o porte entre exatamente uma das opções: 'Pequeno', 'Médio' ou 'Grande' (para cães: até ~10 kg Pequeno, 10–25 kg Médio, >25 kg Grande; para gatos: até ~4 kg Pequeno, 4–6.5 kg Médio, >6.5 kg Grande).",
+    "5. Forneça uma justificativa breve em português (máximo 1 frase curta).",
   ].join("\n");
 
   const response = await ai.models.generateContent({
@@ -125,21 +130,26 @@ export async function analisarBiometria(
       responseSchema: {
         type: Type.OBJECT,
         properties: {
+          especie: {
+            type: Type.STRING,
+            enum: ["Cachorro", "Gato"],
+            description: "Espécie do animal: Cachorro ou Gato.",
+          },
           peso_aproximado: {
             type: Type.NUMBER,
-            description: "Peso aproximado estimado do cão em quilogramas (kg).",
+            description: "Peso aproximado estimado do animal em quilogramas (kg).",
           },
           porte: {
             type: Type.STRING,
             enum: ["Pequeno", "Médio", "Grande"],
-            description: "Classificação de porte do cão.",
+            description: "Classificação de porte do animal.",
           },
           justificativa: {
             type: Type.STRING,
             description: "Frase curta em português justificando a estimativa visual.",
           },
         },
-        required: ["peso_aproximado", "porte", "justificativa"],
+        required: ["especie", "peso_aproximado", "porte", "justificativa"],
       },
     },
   });
@@ -156,18 +166,25 @@ export async function analisarBiometria(
     throw new Error("Não foi possível interpretar o JSON de análise biométrica.");
   }
 
+  const especieValida: EspecieAnimal =
+    parsed.especie && ESPECIES_VALIDAS.includes(parsed.especie)
+      ? parsed.especie
+      : "Cachorro";
+
   const pesoBruto = Number(parsed.peso_aproximado);
+  const pesoPadrao = especieValida === "Gato" ? 4 : 12;
   const pesoValido =
     Number.isFinite(pesoBruto) && pesoBruto > 0 && pesoBruto < 120
       ? Math.round(pesoBruto * 10) / 10
-      : 12;
+      : pesoPadrao;
 
   const porteValido: PorteCao =
     parsed.porte && PORTES_VALIDOS.includes(parsed.porte)
       ? parsed.porte
-      : calcularPortePorPeso(pesoValido);
+      : calcularPortePorPeso(pesoValido, especieValida);
 
   return {
+    especie: especieValida,
     peso_aproximado: pesoValido,
     porte: porteValido,
     justificativa:
@@ -218,6 +235,7 @@ export async function processarAnimalComIA(
   return {
     fotoTratadaBase64: foto?.base64 ?? null,
     fotoTratadaMimeType: foto?.mimeType ?? null,
+    especie: biometria?.especie ?? null,
     pesoAproximado: biometria?.peso_aproximado ?? null,
     porte: biometria?.porte ?? null,
     justificativaBiometrica: biometria?.justificativa ?? null,
@@ -231,6 +249,7 @@ export async function processarAnimalComIA(
  */
 export async function refinarHistoriaComIA(params: {
   rascunho: string;
+  especie?: string;
   nome?: string;
   sexo?: string;
   idade?: string;
@@ -241,6 +260,7 @@ export async function refinarHistoriaComIA(params: {
   const model = process.env.GEMINI_TEXT_MODEL?.trim() || DEFAULT_TEXT_MODEL;
 
   const contexto = [
+    params.especie ? `Espécie: ${params.especie}` : "Espécie: Cachorro",
     params.nome?.trim() ? `Nome: ${params.nome.trim()}` : "Nome: ainda sem nome",
     params.sexo ? `Sexo: ${params.sexo}` : null,
     params.idade?.trim() ? `Idade: ${params.idade.trim()}` : null,
@@ -251,7 +271,7 @@ export async function refinarHistoriaComIA(params: {
     .join(" | ");
 
   const prompt = [
-    "Você escreve descrições sensíveis, verdadeiras e acolhedoras para uma vitrine de adoção responsável de cães no Brasil.",
+    "Você escreve descrições sensíveis, verdadeiras e acolhedoras para uma vitrine de adoção responsável de cães e gatos no Brasil.",
     "Reescreva as anotações abaixo em português do Brasil natural, fluido e carinhoso (2 parágrafos curtos, entre 55 e 110 palavras no total).",
     "Regras:",
     "- Use APENAS as informações fornecidas; não invente histórico médico, vacinas ou traços que não foram mencionados.",

@@ -1,11 +1,11 @@
-# CMTU Londrina — Vitrine de Adoção de Cães com IA
+# CMTU Londrina — Vitrine de Adoção de Cães e Gatos com IA
 
-Aplicação full-stack em **Next.js (App Router + TypeScript)** com identidade visual institucional da **CMTU Londrina (Companhia Municipal de Trânsito e Urbanização)**, integrada ao **Supabase** (PostgreSQL + Storage) e à **API do Google Gemini** para divulgação e gestão de cães disponíveis para adoção responsável.
+Aplicação full-stack em **Next.js (App Router + TypeScript)** com identidade visual institucional da **CMTU Londrina (Companhia Municipal de Trânsito e Urbanização)**, integrada ao **Supabase** (PostgreSQL + Storage) e à **API do Google Gemini** para divulgação e gestão de **cães e gatos** disponíveis para adoção responsável.
 
 ## Funcionalidades
 
 - **Vitrine Pública (`/`)**
-  - Busca instantânea por nome ou localização e filtros horizontais por **Sexo**, **Porte** e **Local onde está** (populado dinamicamente com os locais cadastrados no banco).
+  - Busca instantânea por nome, espécie ou localização e filtros horizontais por **Espécie** (`Todos`, `Cachorros`, `Gatos`), **Sexo**, **Porte** e **Local onde está** (populado dinamicamente com os locais cadastrados no banco).
   - Exibição padrão apenas de animais com `status = 'disponivel'`, com opção de alternar para visualizar cães já adotados com selo discreto.
   - Cards com foto quadrada (`1:1`), exibição suave de *"Aguardando um nome"* quando o campo `nome` está vazio, metadados com ícones minimalistas, modal de história completa e botão **"Quero Adotar"** com link direto para o WhatsApp e mensagem pré-preenchida.
 - **Painel Administrativo (`/admin`)**

@@ -2,8 +2,10 @@
 
 import { useEffect } from "react";
 import {
+  Cat,
   CheckCircle2,
   Clock,
+  Dog,
   MapPin,
   MessageCircle,
   Scale,
@@ -13,6 +15,7 @@ import {
 import {
   construirLinkWhatsApp,
   formatarPeso,
+  obterEspecie,
   obterNomeExibicao,
   type Cao,
 } from "@/types/cao";
@@ -40,6 +43,8 @@ export function StoryModal({ cao, whatsappNumber, onClose }: StoryModalProps) {
   if (!cao) return null;
 
   const { texto: nomeExibicao, semNome } = obterNomeExibicao(cao.nome);
+  const especie = obterEspecie(cao.especie);
+  const isGato = especie === "Gato";
   const adotado = cao.status === "adotado";
   const whatsappUrl = construirLinkWhatsApp(cao, whatsappNumber);
 
@@ -76,7 +81,7 @@ export function StoryModal({ cao, whatsappNumber, onClose }: StoryModalProps) {
           <div className="story-modal-top">
             <img
               src={cao.foto_url}
-              alt={`Foto de ${nomeExibicao}`}
+              alt={`Foto de ${nomeExibicao} (${especie})`}
               className="story-modal-photo"
             />
 
@@ -85,6 +90,15 @@ export function StoryModal({ cao, whatsappNumber, onClose }: StoryModalProps) {
                 <span className={`inline-badge ${cao.status}`}>
                   {adotado ? "Adotado" : "Disponível para adoção"}
                 </span>
+              </div>
+
+              <div className="dog-meta-item">
+                {isGato ? (
+                  <Cat size={16} aria-hidden="true" />
+                ) : (
+                  <Dog size={16} aria-hidden="true" />
+                )}
+                <span>{especie}</span>
               </div>
 
               <div className="dog-meta-item">

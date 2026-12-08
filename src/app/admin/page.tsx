@@ -7,14 +7,14 @@ import {
   isSupabaseAdminConfigured,
   TABLE_CAES,
 } from "@/lib/supabase";
-import type { Cao } from "@/types/cao";
+import { obterEspecie, type Cao } from "@/types/cao";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Painel Administrativo — CMTU Londrina | Adoção de Cães",
+  title: "Painel Administrativo — CMTU Londrina | Adoção de Cães e Gatos",
   description:
-    "Cadastro inteligente de cães com tratamento de imagens por IA e gerenciamento da vitrine de adoção da CMTU Londrina.",
+    "Cadastro inteligente de cães e gatos com tratamento de imagens por IA e gerenciamento da vitrine de adoção da CMTU Londrina.",
 };
 
 export default async function AdminPage() {
@@ -43,7 +43,10 @@ export default async function AdminPage() {
         initialError =
           "Não foi possível consultar a tabela 'caes'. Verifique se o script schema.sql já foi executado no Supabase.";
       } else {
-        caes = (data as Cao[]) ?? [];
+        caes = ((data as Cao[]) ?? []).map((item) => ({
+          ...item,
+          especie: obterEspecie(item.especie),
+        }));
       }
     } catch (err) {
       console.error("[AdminPage] Erro inesperado:", err);

@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { AlertCircle, Loader2, Save, Sparkles, X } from "lucide-react";
+import { AlertCircle, Cat, Dog, Loader2, Save, Sparkles, X } from "lucide-react";
 import {
   calcularPortePorPeso,
+  ESPECIES_VALIDAS,
+  obterEspecie,
   PORTES_VALIDOS,
   SEXOS_VALIDOS,
   type Cao,
+  type EspecieAnimal,
   type PorteCao,
   type SexoCao,
   type StatusCao,
@@ -25,6 +28,9 @@ export function DogEditModal({
   onClose,
   onUpdated,
 }: DogEditModalProps) {
+  const [especie, setEspecie] = useState<EspecieAnimal>(
+    obterEspecie(cao.especie)
+  );
   const [nome, setNome] = useState(cao.nome ?? "");
   const [sexo, setSexo] = useState<SexoCao>(cao.sexo);
   const [idade, setIdade] = useState(cao.idade);
@@ -51,11 +57,19 @@ export function DogEditModal({
     };
   }, [saving, onClose]);
 
+  function handleEspecieChange(novaEspecie: EspecieAnimal) {
+    setEspecie(novaEspecie);
+    const parsed = Number(peso.replace(",", "."));
+    if (!porteManual && Number.isFinite(parsed) && parsed > 0) {
+      setPorte(calcularPortePorPeso(parsed, novaEspecie));
+    }
+  }
+
   function handlePesoChange(value: string) {
     setPeso(value);
     const parsed = Number(value.replace(",", "."));
     if (!porteManual && Number.isFinite(parsed) && parsed > 0) {
-      setPorte(calcularPortePorPeso(parsed));
+      setPorte(calcularPortePorPeso(parsed, especie));
     }
   }
 
@@ -72,6 +86,7 @@ export function DogEditModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rascunho: historia,
+          especie,
           nome,
           sexo,
           idade,
@@ -98,7 +113,6 @@ export function DogEditModal({
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!cao) return;
 
     setError(null);
     const pesoNum = Number(peso.replace(",", "."));
@@ -113,6 +127,7 @@ export function DogEditModal({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          especie,
           nome: nome.trim() || null,
           sexo,
           idade: idade.trim(),
@@ -176,6 +191,35 @@ export function DogEditModal({
             )}
 
             <div className="form-grid">
+              <div className="form-field full-width">
+                <span className="form-label">Espécie</span>
+                <div className="segmented-group">
+                  {ESPECIES_VALIDAS.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      className={`segmented-option ${
+                        especie === item ? "is-active" : ""
+                      }`}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 8,
+                      }}
+                      onClick={() => handleEspecieChange(item)}
+                    >
+                      {item === "Gato" ? (
+                        <Cat size={15} aria-hidden="true" />
+                      ) : (
+                        <Dog size={15} aria-hidden="true" />
+                      )}
+                      {item}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="form-field">
                 <label htmlFor="edit-nome" className="form-label">
                   Nome
@@ -256,7 +300,7 @@ export function DogEditModal({
                   id="edit-peso"
                   type="number"
                   step="0.1"
-                  min="0.5"
+                  min="0.2"
                   max="120"
                   className="form-input"
                   value={peso}

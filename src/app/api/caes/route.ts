@@ -4,6 +4,7 @@ import {
   isSupabasePublicConfigured,
   TABLE_CAES,
 } from "@/lib/supabase";
+import { ESPECIES_VALIDAS, obterEspecie, type EspecieAnimal } from "@/types/cao";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const statusParam = searchParams.get("status");
+    const especieParam = searchParams.get("especie");
 
     const supabase = createSupabasePublicClient();
     let query = supabase
@@ -27,6 +29,13 @@ export async function GET(request: NextRequest) {
 
     if (statusParam === "disponivel" || statusParam === "adotado") {
       query = query.eq("status", statusParam);
+    }
+
+    if (
+      especieParam &&
+      ESPECIES_VALIDAS.includes(especieParam as EspecieAnimal)
+    ) {
+      query = query.eq("especie", especieParam);
     }
 
     const { data, error } = await query;
@@ -39,8 +48,13 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const normalizados = (data ?? []).map((item) => ({
+      ...item,
+      especie: obterEspecie(item.especie),
+    }));
+
     return NextResponse.json({
-      caes: data ?? [],
+      caes: normalizados,
       configured: true,
     });
   } catch (err) {

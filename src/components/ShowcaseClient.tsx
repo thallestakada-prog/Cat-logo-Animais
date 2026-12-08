@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   AlertCircle,
+  Cat,
+  Dog,
   Heart,
   RefreshCw,
   Search,
@@ -14,9 +16,11 @@ import { CmtuBrand } from "@/components/CmtuBrand";
 import { DogCard } from "@/components/DogCard";
 import { StoryModal } from "@/components/StoryModal";
 import {
+  obterEspecie,
   PORTES_VALIDOS,
   SEXOS_VALIDOS,
   type Cao,
+  type EspecieAnimal,
   type PorteCao,
   type SexoCao,
 } from "@/types/cao";
@@ -39,6 +43,9 @@ export function ShowcaseClient({
   const [error, setError] = useState<string | null>(initialError);
 
   const [busca, setBusca] = useState("");
+  const [filtroEspecie, setFiltroEspecie] = useState<EspecieAnimal | "todos">(
+    "todos"
+  );
   const [filtroSexo, setFiltroSexo] = useState<SexoCao | "todos">("todos");
   const [filtroPorte, setFiltroPorte] = useState<PorteCao | "todos">("todos");
   const [filtroLocal, setFiltroLocal] = useState<string>("todos");
@@ -75,6 +82,11 @@ export function ShowcaseClient({
         return false;
       }
 
+      const especie = obterEspecie(cao.especie);
+      if (filtroEspecie !== "todos" && especie !== filtroEspecie) {
+        return false;
+      }
+
       if (filtroSexo !== "todos" && cao.sexo !== filtroSexo) {
         return false;
       }
@@ -96,24 +108,49 @@ export function ShowcaseClient({
           cao.nome?.trim() || "aguardando um nome"
         ).toLocaleLowerCase("pt-BR");
         const localTexto = cao.localizacao.toLocaleLowerCase("pt-BR");
-        return nomeTexto.includes(termo) || localTexto.includes(termo);
+        const especieTexto = especie.toLocaleLowerCase("pt-BR");
+        return (
+          nomeTexto.includes(termo) ||
+          localTexto.includes(termo) ||
+          especieTexto.includes(termo)
+        );
       }
 
       return true;
     });
-  }, [caes, busca, filtroSexo, filtroPorte, filtroLocal, mostrarAdotados]);
+  }, [
+    caes,
+    busca,
+    filtroEspecie,
+    filtroSexo,
+    filtroPorte,
+    filtroLocal,
+    mostrarAdotados,
+  ]);
 
   const temFiltrosAtivos =
     busca.trim().length > 0 ||
+    filtroEspecie !== "todos" ||
     filtroSexo !== "todos" ||
     filtroPorte !== "todos" ||
     filtroLocal !== "todos";
 
   function limparFiltros() {
     setBusca("");
+    setFiltroEspecie("todos");
     setFiltroSexo("todos");
     setFiltroPorte("todos");
     setFiltroLocal("todos");
+  }
+
+  function textoContagem(qtd: number): string {
+    if (filtroEspecie === "Cachorro") {
+      return qtd === 1 ? "cachorro encontrado" : "cachorros encontrados";
+    }
+    if (filtroEspecie === "Gato") {
+      return qtd === 1 ? "gato encontrado" : "gatos encontrados";
+    }
+    return qtd === 1 ? "animal encontrado" : "animais encontrados";
   }
 
   async function recarregarVitrine() {
@@ -160,7 +197,7 @@ export function ShowcaseClient({
           <div className="header-top">
             <CmtuBrand
               subtitle="Bem-Estar Animal • CMTU Londrina"
-              title="Vitrine de Adoção de Cães"
+              title="Vitrine de Adoção de Cães e Gatos"
             />
 
             <div className="header-actions">
@@ -171,7 +208,11 @@ export function ShowcaseClient({
             </div>
           </div>
 
-          <div className="filters-bar" role="search" aria-label="Filtrar cães">
+          <div
+            className="filters-bar"
+            role="search"
+            aria-label="Filtrar animais"
+          >
             <div className="filters-primary-row">
               <div className="search-field">
                 <Search
@@ -183,10 +224,10 @@ export function ShowcaseClient({
                   id="search-dogs-input"
                   type="search"
                   className="search-input"
-                  placeholder="Buscar por nome ou local onde está..."
+                  placeholder="Buscar por nome, espécie ou local onde está..."
                   value={busca}
                   onChange={(e) => setBusca(e.target.value)}
-                  aria-label="Buscar por nome ou localização"
+                  aria-label="Buscar por nome, espécie ou localização"
                 />
                 {busca && (
                   <button
@@ -201,6 +242,55 @@ export function ShowcaseClient({
               </div>
 
               <div className="filters-horizontal">
+                <div
+                  className="filter-pills"
+                  role="group"
+                  aria-label="Filtrar por espécie"
+                >
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filtroEspecie === "todos" ? "is-active" : ""
+                    }`}
+                    onClick={() => setFiltroEspecie("todos")}
+                    id="filter-especie-todos"
+                  >
+                    Todos
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filtroEspecie === "Cachorro" ? "is-active" : ""
+                    }`}
+                    onClick={() => setFiltroEspecie("Cachorro")}
+                    id="filter-especie-cachorro"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                    }}
+                  >
+                    <Dog size={14} aria-hidden="true" />
+                    Cachorros
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filtroEspecie === "Gato" ? "is-active" : ""
+                    }`}
+                    onClick={() => setFiltroEspecie("Gato")}
+                    id="filter-especie-gato"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                    }}
+                  >
+                    <Cat size={14} aria-hidden="true" />
+                    Gatos
+                  </button>
+                </div>
+
                 <div
                   className="filter-pills"
                   role="group"
@@ -368,15 +458,8 @@ export function ShowcaseClient({
             <>
               <div className="results-meta">
                 <p className="results-count">
-                  {caesFiltrados.length === 1 ? (
-                    <>
-                      <strong>1</strong> cão encontrado
-                    </>
-                  ) : (
-                    <>
-                      <strong>{caesFiltrados.length}</strong> cães encontrados
-                    </>
-                  )}
+                  <strong>{caesFiltrados.length}</strong>{" "}
+                  {textoContagem(caesFiltrados.length)}
                   {!mostrarAdotados ? " disponíveis para adoção" : ""}
                 </p>
               </div>
@@ -388,13 +471,13 @@ export function ShowcaseClient({
                   </div>
                   <h2>
                     {temFiltrosAtivos
-                      ? "Nenhum cão encontrado com esses filtros"
-                      : "Nenhum cão disponível no momento"}
+                      ? "Nenhum animal encontrado com esses filtros"
+                      : "Nenhum animal disponível no momento"}
                   </h2>
                   <p>
                     {temFiltrosAtivos
                       ? "Tente ajustar o termo de busca ou limpar os filtros selecionados."
-                      : "Novos animais cadastrados pelo painel administrativo da CMTU aparecerão aqui automaticamente."}
+                      : "Novos cães e gatos cadastrados pelo painel administrativo da CMTU aparecerão aqui automaticamente."}
                   </p>
                   {temFiltrosAtivos && (
                     <button
@@ -409,7 +492,7 @@ export function ShowcaseClient({
               ) : (
                 <section
                   className="dogs-grid"
-                  aria-label="Lista de cães para adoção"
+                  aria-label="Lista de cães e gatos para adoção"
                 >
                   {caesFiltrados.map((cao) => (
                     <DogCard
@@ -440,7 +523,8 @@ export function ShowcaseClient({
                 CMTU Londrina — Companhia Municipal de Trânsito e Urbanização
               </span>
               <span className="footer-org-sub">
-                Iniciativa de Bem-Estar Animal e Adoção Responsável
+                Iniciativa de Bem-Estar Animal e Adoção Responsável de Cães e
+                Gatos
               </span>
             </div>
           </div>

@@ -10,8 +10,11 @@ import {
 } from "@/lib/supabase";
 import {
   calcularPortePorPeso,
+  ESPECIES_VALIDAS,
+  obterEspecie,
   PORTES_VALIDOS,
   SEXOS_VALIDOS,
+  type EspecieAnimal,
   type PorteCao,
   type SexoCao,
 } from "@/types/cao";
@@ -49,7 +52,12 @@ export async function GET() {
       );
     }
 
-    return NextResponse.json({ caes: data ?? [], configured: true });
+    const normalizados = (data ?? []).map((item) => ({
+      ...item,
+      especie: obterEspecie(item.especie),
+    }));
+
+    return NextResponse.json({ caes: normalizados, configured: true });
   } catch (err) {
     console.error("[GET /api/admin/caes] Erro:", err);
     return NextResponse.json(
@@ -60,6 +68,7 @@ export async function GET() {
 }
 
 interface CreateCaoBody {
+  especie?: string;
   nome?: string | null;
   sexo?: string;
   idade?: string;
@@ -95,6 +104,11 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    const especie: EspecieAnimal =
+      body.especie && ESPECIES_VALIDAS.includes(body.especie as EspecieAnimal)
+        ? (body.especie as EspecieAnimal)
+        : "Cachorro";
 
     const nomeLimpo = body.nome?.trim() ? body.nome.trim() : null;
     const sexo = body.sexo as SexoCao;
@@ -132,7 +146,7 @@ export async function POST(request: NextRequest) {
     const porte: PorteCao =
       body.porte && PORTES_VALIDOS.includes(body.porte as PorteCao)
         ? (body.porte as PorteCao)
-        : calcularPortePorPeso(peso);
+        : calcularPortePorPeso(peso, especie);
 
     if (!localizacao) {
       return NextResponse.json(
@@ -154,7 +168,7 @@ export async function POST(request: NextRequest) {
 
     if (!base64Clean) {
       return NextResponse.json(
-        { error: "A fotografia tratada é obrigatória para publicar." },
+        { error: "A fotografia é obrigatória para publicar." },
         { status: 400 }
       );
     }
@@ -198,6 +212,7 @@ export async function POST(request: NextRequest) {
     const { data: inserted, error: insertError } = await supabase
       .from(TABLE_CAES)
       .insert({
+        especie,
         nome: nomeLimpo,
         sexo,
         idade,
@@ -213,7 +228,6 @@ export async function POST(request: NextRequest) {
 
     if (insertError) {
       console.error("[POST /api/admin/caes] Erro insert DB:", insertError);
-      // Limpa o arquivo enviado se o insert falhar
       await supabase.storage.from(STORAGE_BUCKET).remove([filePath]);
       return NextResponse.json(
         { error: `Erro ao salvar registro no banco: ${insertError.message}` },
@@ -223,7 +237,10 @@ export async function POST(request: NextRequest) {
 
     revalidatePath("/");
 
-    return NextResponse.json({ cao: inserted }, { status: 201 });
+    return NextResponse.json(
+      { cao: { ...inserted, especie: obterEspecie(inserted.especie) } },
+      { status: 201 }
+    );
   } catch (err) {
     console.error("[POST /api/admin/caes] Erro inesperado:", err);
     return NextResponse.json(

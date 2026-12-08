@@ -2,8 +2,10 @@
 
 import {
   BookOpen,
+  Cat,
   CheckCircle2,
   Clock,
+  Dog,
   MapPin,
   MessageCircle,
   Scale,
@@ -12,6 +14,7 @@ import {
 import {
   construirLinkWhatsApp,
   formatarPeso,
+  obterEspecie,
   obterNomeExibicao,
   type Cao,
 } from "@/types/cao";
@@ -24,21 +27,23 @@ interface DogCardProps {
 
 export function DogCard({ cao, whatsappNumber, onReadStory }: DogCardProps) {
   const { texto: nomeExibicao, semNome } = obterNomeExibicao(cao.nome);
+  const especie = obterEspecie(cao.especie);
+  const isGato = especie === "Gato";
   const adotado = cao.status === "adotado";
   const whatsappUrl = construirLinkWhatsApp(cao, whatsappNumber);
 
   return (
     <article
       className={`dog-card ${adotado ? "is-adopted" : ""}`}
-      aria-label={`Ficha de ${nomeExibicao}`}
+      aria-label={`Ficha de ${nomeExibicao} (${especie})`}
     >
       <div className="dog-photo-wrap">
         <img
           src={cao.foto_url}
           alt={
             semNome
-              ? `Fotografia de cão aguardando um nome em ${cao.localizacao}`
-              : `Fotografia de ${nomeExibicao}`
+              ? `Fotografia de ${isGato ? "gato" : "cão"} aguardando um nome em ${cao.localizacao}`
+              : `Fotografia de ${nomeExibicao} (${especie})`
           }
           className="dog-photo"
           loading="lazy"
@@ -51,7 +56,17 @@ export function DogCard({ cao, whatsappNumber, onReadStory }: DogCardProps) {
           </span>
         )}
 
-        <span className="porte-tag">Porte {cao.porte}</span>
+        <span
+          className="porte-tag"
+          style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+        >
+          {isGato ? (
+            <Cat size={13} aria-hidden="true" />
+          ) : (
+            <Dog size={13} aria-hidden="true" />
+          )}
+          {especie} • {cao.porte}
+        </span>
       </div>
 
       <div className="dog-card-body">
@@ -60,6 +75,15 @@ export function DogCard({ cao, whatsappNumber, onReadStory }: DogCardProps) {
         </h2>
 
         <div className="dog-meta-grid">
+          <div className="dog-meta-item" title={`Espécie: ${especie}`}>
+            {isGato ? (
+              <Cat size={15} aria-hidden="true" />
+            ) : (
+              <Dog size={15} aria-hidden="true" />
+            )}
+            <span>{especie}</span>
+          </div>
+
           <div className="dog-meta-item" title={`Sexo: ${cao.sexo}`}>
             <UserRound size={15} aria-hidden="true" />
             <span>{cao.sexo}</span>

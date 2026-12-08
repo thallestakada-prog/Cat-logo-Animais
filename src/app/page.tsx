@@ -4,7 +4,7 @@ import {
   isSupabasePublicConfigured,
   TABLE_CAES,
 } from "@/lib/supabase";
-import type { Cao } from "@/types/cao";
+import { obterEspecie, type Cao } from "@/types/cao";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,10 @@ export default async function HomePage() {
         initialError =
           "Não foi possível consultar a tabela 'caes' no Supabase. Verifique se o schema.sql foi executado.";
       } else {
-        caes = (data as Cao[]) ?? [];
+        caes = ((data as Cao[]) ?? []).map((item) => ({
+          ...item,
+          especie: obterEspecie(item.especie),
+        }));
       }
     } catch (err) {
       console.error("[HomePage] Erro inesperado:", err);

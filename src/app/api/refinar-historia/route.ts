@@ -23,6 +23,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json().catch(() => null)) as {
       rascunho?: string;
+      especie?: string;
       nome?: string;
       sexo?: string;
       idade?: string;
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Escreva ao menos alguns tópicos ou palavras sobre o cão antes de refinar com a IA.",
+            "Escreva ao menos alguns tópicos ou palavras sobre o animal antes de refinar com a IA.",
         },
         { status: 400 }
       );
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest) {
 
     const historia = await refinarHistoriaComIA({
       rascunho,
+      especie: body?.especie,
       nome: body?.nome,
       sexo: body?.sexo,
       idade: body?.idade,

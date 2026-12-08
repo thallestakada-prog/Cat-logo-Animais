@@ -9,7 +9,7 @@ interface CmtuBrandProps {
 
 export function CmtuBrand({
   subtitle,
-  title = "Vitrine de Adoção de Cães",
+  title = "Vitrine de Adoção de Cães e Gatos",
   href = "/",
   compact = false,
 }: CmtuBrandProps) {

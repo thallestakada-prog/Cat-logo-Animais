@@ -9,9 +9,12 @@ import {
   TABLE_CAES,
 } from "@/lib/supabase";
 import {
+  ESPECIES_VALIDAS,
+  obterEspecie,
   PORTES_VALIDOS,
   SEXOS_VALIDOS,
   STATUS_VALIDOS,
+  type EspecieAnimal,
   type PorteCao,
   type SexoCao,
   type StatusCao,
@@ -22,6 +25,7 @@ interface RouteContext {
 }
 
 interface PatchCaoBody {
+  especie?: string;
   nome?: string | null;
   sexo?: string;
   idade?: string;
@@ -63,6 +67,16 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const updates: Record<string, unknown> = {};
+
+    if (body.especie !== undefined) {
+      if (!ESPECIES_VALIDAS.includes(body.especie as EspecieAnimal)) {
+        return NextResponse.json(
+          { error: "Espécie inválida. Use Cachorro ou Gato." },
+          { status: 400 }
+        );
+      }
+      updates.especie = body.especie;
+    }
 
     if ("nome" in body) {
       updates.nome = body.nome?.trim() ? body.nome.trim() : null;
@@ -161,7 +175,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     revalidatePath("/");
 
-    return NextResponse.json({ cao: data });
+    return NextResponse.json({
+      cao: { ...data, especie: obterEspecie(data.especie) },
+    });
   } catch (err) {
     console.error("[PATCH /api/admin/caes/[id]] Erro:", err);
     return NextResponse.json(
@@ -195,7 +211,6 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
 
     const supabase = createSupabaseAdminClient();
 
-    // Busca o registro antes para poder remover a foto do bucket também
     const { data: existing } = await supabase
       .from(TABLE_CAES)
       .select("foto_url")
