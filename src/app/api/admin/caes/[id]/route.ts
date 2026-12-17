@@ -2,6 +2,10 @@ import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import {
+  extrairPublicIdCloudinary,
+  removerFotoCloudinary,
+} from "@/lib/cloudinary";
+import {
   createSupabaseAdminClient,
   extractStoragePathFromPublicUrl,
   isSupabaseAdminConfigured,
@@ -231,9 +235,14 @@ export async function DELETE(_request: NextRequest, context: RouteContext) {
     }
 
     if (existing?.foto_url) {
-      const storagePath = extractStoragePathFromPublicUrl(existing.foto_url);
-      if (storagePath) {
-        await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
+      const cloudinaryPublicId = extrairPublicIdCloudinary(existing.foto_url);
+      if (cloudinaryPublicId) {
+        await removerFotoCloudinary(cloudinaryPublicId);
+      } else {
+        const storagePath = extractStoragePathFromPublicUrl(existing.foto_url);
+        if (storagePath) {
+          await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
+        }
       }
     }
 

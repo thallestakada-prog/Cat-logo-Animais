@@ -3,6 +3,11 @@ import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import {
+  isCloudinaryConfigured,
+  removerFotoCloudinary,
+  uploadFotoParaCloudinary,
+} from "@/lib/cloudinary";
+import {
   createSupabaseAdminClient,
   isSupabaseAdminConfigured,
   STORAGE_BUCKET,
@@ -182,32 +187,46 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = createSupabaseAdminClient();
-    const ext = MIME_TO_EXT[fotoMimeType] ?? "png";
-    const filePath = `caes/${Date.now()}-${crypto.randomUUID()}.${ext}`;
+    let fotoUrl = "";
+    let uploadedSupabasePath: string | null = null;
+    let uploadedCloudinaryPublicId: string | null = null;
 
-    const { error: uploadError } = await supabase.storage
-      .from(STORAGE_BUCKET)
-      .upload(filePath, imageBuffer, {
-        contentType: fotoMimeType,
-        upsert: false,
-        cacheControl: "31536000",
+    if (isCloudinaryConfigured()) {
+      const cloudRes = await uploadFotoParaCloudinary({
+        buffer: imageBuffer,
+        mimeType: fotoMimeType,
       });
+      fotoUrl = cloudRes.url;
+      uploadedCloudinaryPublicId = cloudRes.publicId;
+    } else {
+      const ext = MIME_TO_EXT[fotoMimeType] ?? "png";
+      const filePath = `caes/${Date.now()}-${crypto.randomUUID()}.${ext}`;
 
-    if (uploadError) {
-      console.error("[POST /api/admin/caes] Erro upload storage:", uploadError);
-      return NextResponse.json(
-        {
-          error: `Erro ao enviar foto para o bucket '${STORAGE_BUCKET}': ${uploadError.message}`,
-        },
-        { status: 500 }
-      );
+      const { error: uploadError } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .upload(filePath, imageBuffer, {
+          contentType: fotoMimeType,
+          upsert: false,
+          cacheControl: "31536000",
+        });
+
+      if (uploadError) {
+        console.error("[POST /api/admin/caes] Erro upload storage:", uploadError);
+        return NextResponse.json(
+          {
+            error: `Erro ao enviar foto para o bucket '${STORAGE_BUCKET}': ${uploadError.message}`,
+          },
+          { status: 500 }
+        );
+      }
+
+      const { data: publicUrlData } = supabase.storage
+        .from(STORAGE_BUCKET)
+        .getPublicUrl(filePath);
+
+      fotoUrl = publicUrlData.publicUrl;
+      uploadedSupabasePath = filePath;
     }
-
-    const { data: publicUrlData } = supabase.storage
-      .from(STORAGE_BUCKET)
-      .getPublicUrl(filePath);
-
-    const fotoUrl = publicUrlData.publicUrl;
 
     const { data: inserted, error: insertError } = await supabase
       .from(TABLE_CAES)
@@ -228,7 +247,12 @@ export async function POST(request: NextRequest) {
 
     if (insertError) {
       console.error("[POST /api/admin/caes] Erro insert DB:", insertError);
-      await supabase.storage.from(STORAGE_BUCKET).remove([filePath]);
+      if (uploadedCloudinaryPublicId) {
+        await removerFotoCloudinary(uploadedCloudinaryPublicId);
+      }
+      if (uploadedSupabasePath) {
+        await supabase.storage.from(STORAGE_BUCKET).remove([uploadedSupabasePath]);
+      }
       return NextResponse.json(
         { error: `Erro ao salvar registro no banco: ${insertError.message}` },
         { status: 500 }
