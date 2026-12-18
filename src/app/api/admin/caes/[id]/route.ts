@@ -1,9 +1,12 @@
+import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import {
   extrairPublicIdCloudinary,
+  isCloudinaryConfigured,
   removerFotoCloudinary,
+  uploadFotoParaCloudinary,
 } from "@/lib/cloudinary";
 import {
   createSupabaseAdminClient,
@@ -24,6 +27,12 @@ import {
   type StatusCao,
 } from "@/types/cao";
 
+const MIME_TO_EXT: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
 interface RouteContext {
   params: Promise<{ id: string }>;
 }
@@ -38,6 +47,8 @@ interface PatchCaoBody {
   localizacao?: string;
   historia?: string;
   status?: string;
+  fotoBase64?: string;
+  fotoMimeType?: string;
 }
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
@@ -154,6 +165,69 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       updates.status = body.status;
     }
 
+    const supabase = createSupabaseAdminClient();
+    let uploadedCloudinaryPublicId: string | null = null;
+    let uploadedSupabasePath: string | null = null;
+    let previousFotoUrl: string | null = null;
+
+    if (body.fotoBase64) {
+      const base64Clean = body.fotoBase64.includes(",")
+        ? body.fotoBase64.split(",")[1] ?? ""
+        : body.fotoBase64;
+      const imageBuffer = Buffer.from(base64Clean, "base64");
+      if (imageBuffer.byteLength === 0) {
+        return NextResponse.json(
+          { error: "Arquivo de imagem inválido ou corrompido." },
+          { status: 400 }
+        );
+      }
+
+      const fotoMimeType =
+        body.fotoMimeType && MIME_TO_EXT[body.fotoMimeType]
+          ? body.fotoMimeType
+          : "image/jpeg";
+
+      const { data: existing } = await supabase
+        .from(TABLE_CAES)
+        .select("foto_url")
+        .eq("id", id)
+        .maybeSingle();
+      previousFotoUrl = existing?.foto_url ?? null;
+
+      if (isCloudinaryConfigured()) {
+        const cloudRes = await uploadFotoParaCloudinary({
+          buffer: imageBuffer,
+          mimeType: fotoMimeType,
+        });
+        updates.foto_url = cloudRes.url;
+        uploadedCloudinaryPublicId = cloudRes.publicId;
+      } else {
+        const ext = MIME_TO_EXT[fotoMimeType] ?? "jpg";
+        const filePath = `caes/${Date.now()}-${crypto.randomUUID()}.${ext}`;
+        const { error: uploadError } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .upload(filePath, imageBuffer, {
+            contentType: fotoMimeType,
+            upsert: false,
+            cacheControl: "31536000",
+          });
+
+        if (uploadError) {
+          console.error("[PATCH /api/admin/caes/[id]] Erro upload storage:", uploadError);
+          return NextResponse.json(
+            { error: `Erro ao enviar nova foto: ${uploadError.message}` },
+            { status: 500 }
+          );
+        }
+
+        const { data: publicUrlData } = supabase.storage
+          .from(STORAGE_BUCKET)
+          .getPublicUrl(filePath);
+        updates.foto_url = publicUrlData.publicUrl;
+        uploadedSupabasePath = filePath;
+      }
+    }
+
     if (Object.keys(updates).length === 0) {
       return NextResponse.json(
         { error: "Nenhum campo válido enviado para atualização." },
@@ -161,7 +235,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const supabase = createSupabaseAdminClient();
     const { data, error } = await supabase
       .from(TABLE_CAES)
       .update(updates)
@@ -171,10 +244,26 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (error) {
       console.error("[PATCH /api/admin/caes/[id]] Erro Supabase:", error);
+      if (uploadedCloudinaryPublicId) {
+        await removerFotoCloudinary(uploadedCloudinaryPublicId).catch(() => {});
+      }
+      if (uploadedSupabasePath) {
+        await supabase.storage
+          .from(STORAGE_BUCKET)
+          .remove([uploadedSupabasePath])
+          .catch(() => {});
+      }
       return NextResponse.json(
         { error: `Erro ao atualizar cadastro: ${error.message}` },
         { status: 500 }
       );
+    }
+
+    if (previousFotoUrl && updates.foto_url && previousFotoUrl !== updates.foto_url) {
+      const oldCloudinaryId = extrairPublicIdCloudinary(previousFotoUrl);
+      if (oldCloudinaryId) {
+        await removerFotoCloudinary(oldCloudinaryId).catch(() => {});
+      }
     }
 
     revalidatePath("/");

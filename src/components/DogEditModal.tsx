@@ -1,7 +1,20 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { AlertCircle, Cat, Dog, Loader2, Save, Sparkles, X } from "lucide-react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  AlertCircle,
+  Camera,
+  Cat,
+  Dog,
+  Loader2,
+  Save,
+  Sparkles,
+  X,
+} from "lucide-react";
+import {
+  prepareImageForUpload,
+  type PreparedImagePayload,
+} from "@/lib/image-client";
 import {
   calcularPortePorPeso,
   ESPECIES_VALIDAS,
@@ -40,6 +53,8 @@ export function DogEditModal({
   const [localizacao, setLocalizacao] = useState(cao.localizacao);
   const [historia, setHistoria] = useState(cao.historia);
   const [status, setStatus] = useState<StatusCao>(cao.status);
+  const [novaFoto, setNovaFoto] = useState<PreparedImagePayload | null>(null);
+  const [preparandoFoto, setPreparandoFoto] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [refining, setRefining] = useState(false);
@@ -70,6 +85,24 @@ export function DogEditModal({
     const parsed = Number(value.replace(",", "."));
     if (!porteManual && Number.isFinite(parsed) && parsed > 0) {
       setPorte(calcularPortePorPeso(parsed, especie));
+    }
+  }
+
+  async function handleFotoChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setPreparandoFoto(true);
+    try {
+      const prepared = await prepareImageForUpload(file);
+      setNovaFoto(prepared);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Erro ao preparar a nova foto."
+      );
+    } finally {
+      setPreparandoFoto(false);
+      event.target.value = "";
     }
   }
 
@@ -123,20 +156,26 @@ export function DogEditModal({
 
     setSaving(true);
     try {
+      const payload: Record<string, unknown> = {
+        especie,
+        nome: nome.trim() || null,
+        sexo,
+        idade: idade.trim(),
+        peso_aproximado: pesoNum,
+        porte,
+        localizacao: localizacao.trim(),
+        historia: historia.trim(),
+        status,
+      };
+      if (novaFoto) {
+        payload.fotoBase64 = novaFoto.base64;
+        payload.fotoMimeType = novaFoto.mimeType;
+      }
+
       const response = await fetch(`/api/admin/caes/${cao.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          especie,
-          nome: nome.trim() || null,
-          sexo,
-          idade: idade.trim(),
-          peso_aproximado: pesoNum,
-          porte,
-          localizacao: localizacao.trim(),
-          historia: historia.trim(),
-          status,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = (await response.json()) as { cao?: Cao; error?: string };
@@ -191,6 +230,88 @@ export function DogEditModal({
             )}
 
             <div className="form-grid">
+              <div className="form-field full-width">
+                <span className="form-label">Fotografia do animal</span>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 14,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 84,
+                      height: 84,
+                      borderRadius: 12,
+                      overflow: "hidden",
+                      border: "1px solid var(--border, #e2e8f0)",
+                      background: "#f1f5f9",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={novaFoto ? novaFoto.dataUrl : cao.foto_url}
+                      alt={nome || "Foto do animal"}
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                      }}
+                    />
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <label
+                        htmlFor="edit-foto-input"
+                        className="btn btn-secondary btn-sm"
+                        style={{ cursor: preparandoFoto || saving ? "not-allowed" : "pointer" }}
+                      >
+                        {preparandoFoto ? (
+                          <>
+                            <Loader2 size={14} className="spin" />
+                            Preparando foto...
+                          </>
+                        ) : (
+                          <>
+                            <Camera size={14} />
+                            {novaFoto ? "Escolher outra foto" : "Trocar foto"}
+                          </>
+                        )}
+                      </label>
+                      <input
+                        id="edit-foto-input"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handleFotoChange}
+                        disabled={preparandoFoto || saving}
+                        style={{ display: "none" }}
+                      />
+                      {novaFoto && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setNovaFoto(null)}
+                          disabled={saving}
+                        >
+                          Cancelar troca
+                        </button>
+                      )}
+                    </div>
+                    <span style={{ fontSize: 12, color: "#64748b" }}>
+                      {novaFoto
+                        ? "Nova foto selecionada — clique em Salvar alterações para enviar ao Cloudinary."
+                        : "Envie uma nova foto (JPG, PNG ou WebP) para atualizar a imagem deste animal."}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
               <div className="form-field full-width">
                 <span className="form-label">Espécie</span>
                 <div className="segmented-group">
