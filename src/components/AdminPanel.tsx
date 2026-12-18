@@ -9,6 +9,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  CloudUpload,
   Dog,
   ExternalLink,
   Loader2,
@@ -70,6 +71,13 @@ export function AdminPanel({
   const [loggingOut, setLoggingOut] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
+  const [migrandoFotos, setMigrandoFotos] = useState(false);
+  const [migracaoResumo, setMigracaoResumo] = useState<{
+    totalInicial: number;
+    migradas: number;
+    falhas: Array<{ id: string; nome: string; erro: string }>;
+  } | null>(null);
+
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 4000);
@@ -78,6 +86,110 @@ export function AdminPanel({
 
   function notify(message: string, isError = false) {
     setToast({ message, isError });
+  }
+
+  const fotosPendentesCloudinary = useMemo(() => {
+    return caes.filter(
+      (cao) => cao.foto_url && !cao.foto_url.includes("cloudinary.com")
+    );
+  }, [caes]);
+
+  async function handleMigrarFotosCloudinary() {
+    if (migrandoFotos) return;
+    const totalInicial = fotosPendentesCloudinary.length;
+    if (totalInicial === 0) {
+      notify("Todas as fotos já estão no Cloudinary!");
+      return;
+    }
+
+    setMigrandoFotos(true);
+    setMigracaoResumo({ totalInicial, migradas: 0, falhas: [] });
+
+    let totalMigradas = 0;
+    const falhasAcumuladas: Array<{ id: string; nome: string; erro: string }> =
+      [];
+    const idsIgnorados: string[] = [];
+
+    try {
+      let continuar = true;
+      let segurancaLoops = 0;
+
+      while (continuar && segurancaLoops < 100) {
+        segurancaLoops += 1;
+        const response = await fetch("/api/admin/migrar-fotos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ limit: 4, idsIgnorados }),
+        });
+
+        const data = (await response.json().catch(() => ({}))) as {
+          migrados?: number;
+          atualizados?: Array<{ id: string; foto_url: string }>;
+          falhas?: Array<{ id: string; nome: string; erro: string }>;
+          restantes?: number;
+          error?: string;
+        };
+
+        if (!response.ok) {
+          throw new Error(
+            data.error || `Erro HTTP ${response.status} ao migrar fotos.`
+          );
+        }
+
+        const atualizados = data.atualizados ?? [];
+        const falhasLote = data.falhas ?? [];
+
+        if (atualizados.length > 0) {
+          const mapaNovasUrls = new Map(
+            atualizados.map((item) => [item.id, item.foto_url])
+          );
+          setCaes((prev) =>
+            prev.map((cao) => {
+              const novaUrl = mapaNovasUrls.get(cao.id);
+              return novaUrl ? { ...cao, foto_url: novaUrl } : cao;
+            })
+          );
+          totalMigradas += atualizados.length;
+        }
+
+        for (const f of falhasLote) {
+          falhasAcumuladas.push(f);
+          idsIgnorados.push(f.id);
+        }
+
+        setMigracaoResumo({
+          totalInicial,
+          migradas: totalMigradas,
+          falhas: [...falhasAcumuladas],
+        });
+
+        if (
+          (data.restantes ?? 0) <= 0 ||
+          (atualizados.length === 0 && falhasLote.length === 0)
+        ) {
+          continuar = false;
+        }
+      }
+
+      if (falhasAcumuladas.length === 0) {
+        notify(
+          `Concluído! ${totalMigradas} foto(s) migrada(s) automaticamente para o Cloudinary.`
+        );
+      } else {
+        notify(
+          `Migração finalizada: ${totalMigradas} foto(s) migrada(s) e ${falhasAcumuladas.length} falha(s).`,
+          totalMigradas === 0
+        );
+      }
+      router.refresh();
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : "Erro ao migrar fotos.",
+        true
+      );
+    } finally {
+      setMigrandoFotos(false);
+    }
   }
 
   const locaisSugeridos = useMemo(() => {
@@ -319,6 +431,71 @@ export function AdminPanel({
                 </div>
               )}
             </div>
+          )}
+
+          {(fotosPendentesCloudinary.length > 0 || migracaoResumo) && (
+            <section
+              className="panel-card"
+              style={{
+                border: "1px solid #bfdbfe",
+                background: "#eff6ff",
+                padding: "18px 20px",
+              }}
+              aria-label="Migração automática de fotos para o Cloudinary"
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 16,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <strong style={{ color: "#1e3a8a", fontSize: 15 }}>
+                    {fotosPendentesCloudinary.length > 0
+                      ? `${fotosPendentesCloudinary.length} foto(s) ainda estão no servidor antigo`
+                      : "Todas as fotos foram migradas para o Cloudinary!"}
+                  </strong>
+                  <span style={{ color: "#1e40af", fontSize: 13 }}>
+                    {migrandoFotos && migracaoResumo
+                      ? `Migrando automaticamente... ${migracaoResumo.migradas} de ${migracaoResumo.totalInicial} concluída(s). Não feche esta aba.`
+                      : fotosPendentesCloudinary.length > 0
+                        ? "Clique no botão ao lado para puxar todas as imagens automaticamente para o Cloudinary e salvar os novos links no banco."
+                        : "Agora o catálogo não depende mais do Supabase antigo — pode cancelar o plano pago lá com tranquilidade."}
+                  </span>
+                  {migracaoResumo && migracaoResumo.falhas.length > 0 && (
+                    <span style={{ color: "#b91c1c", fontSize: 12, marginTop: 4 }}>
+                      {migracaoResumo.falhas.length} falha(s) — exemplo:{" "}
+                      {migracaoResumo.falhas[0].nome} ({migracaoResumo.falhas[0].erro})
+                    </span>
+                  )}
+                </div>
+
+                {fotosPendentesCloudinary.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleMigrarFotosCloudinary}
+                    disabled={migrandoFotos}
+                    id="admin-migrate-cloudinary-btn"
+                  >
+                    {migrandoFotos ? (
+                      <>
+                        <Loader2 size={16} className="spin" />
+                        Migrando fotos...
+                      </>
+                    ) : (
+                      <>
+                        <CloudUpload size={16} />
+                        Migrar {fotosPendentesCloudinary.length} foto(s) para o Cloudinary
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </section>
           )}
 
           <SmartUploadForm
