@@ -147,6 +147,23 @@ export function AdoptionModal({
     return data.cao;
   }
 
+  async function lerJsonSeguro<T>(response: Response): Promise<T> {
+    const text = await response.text();
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      if (response.status === 413 || text.includes("Request Entity Too Large")) {
+        throw new Error(
+          "O arquivo excedeu o limite de tamanho aceito pelo servidor. Tente reduzir o PDF/foto para menos de 10 MB."
+        );
+      }
+      throw new Error(
+        text.trim().slice(0, 180) ||
+          `Resposta inesperada do servidor (HTTP ${response.status}).`
+      );
+    }
+  }
+
   async function handleUploadTermo(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -168,30 +185,95 @@ export function AdoptionModal({
       }
 
       if (file.size > 10 * 1024 * 1024) {
-        throw new Error("O arquivo do termo excede o limite de 10 MB.");
+        throw new Error(
+          "O arquivo do termo tem mais de 10 MB. Comprima ou tire uma foto mais leve (até 10 MB)."
+        );
       }
 
-      const formData = new FormData();
+      // Prepara arquivo (se for imagem > 1.5 MB, otimiza no navegador primeiro)
+      let uploadBlob: Blob = file;
+      let finalMime = isPdf ? "application/pdf" : file.type || "image/jpeg";
+      const finalFileName = file.name || (isPdf ? "termo-adocao.pdf" : "termo-adocao.jpg");
+
       if (!isPdf && file.size > 1.5 * 1024 * 1024) {
-        // Comprime foto de celular para upload rápido e dentro do limite serverless
         const prepared = await prepareImageForUpload(file);
-        const blob = base64ParaBlob(prepared.base64, prepared.mimeType);
-        formData.append("file", blob, file.name || "termo-adocao.jpg");
-      } else {
-        formData.append("file", file, file.name || "termo-adocao");
+        uploadBlob = base64ParaBlob(prepared.base64, prepared.mimeType);
+        finalMime = prepared.mimeType;
       }
 
-      const response = await fetch("/api/admin/adocoes/ler-termo", {
+      // Passo 1: tenta upload direto assinado para o Cloudinary (evita limite de 4,5 MB da Vercel!)
+      let response: Response;
+      const signRes = await fetch("/api/admin/adocoes/assinar-upload", {
         method: "POST",
-        body: formData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mimeType: finalMime }),
       });
+      const signData = await lerJsonSeguro<{
+        configured?: boolean;
+        uploadUrl?: string;
+        apiKey?: string;
+        timestamp?: string;
+        folder?: string;
+        publicId?: string;
+        signature?: string;
+        error?: string;
+      }>(signRes);
 
-      const payload = (await response.json()) as {
+      if (signRes.ok && signData.configured && signData.uploadUrl) {
+        const cloudForm = new FormData();
+        cloudForm.append("file", uploadBlob, finalFileName);
+        cloudForm.append("api_key", signData.apiKey || "");
+        cloudForm.append("timestamp", signData.timestamp || "");
+        cloudForm.append("folder", signData.folder || "");
+        cloudForm.append("public_id", signData.publicId || "");
+        cloudForm.append("signature", signData.signature || "");
+
+        const cloudRes = await fetch(signData.uploadUrl, {
+          method: "POST",
+          body: cloudForm,
+        });
+        const cloudJson = await lerJsonSeguro<{
+          secure_url?: string;
+          error?: { message?: string };
+        }>(cloudRes);
+
+        if (!cloudRes.ok || !cloudJson.secure_url) {
+          throw new Error(
+            cloudJson.error?.message ||
+              `Erro ao enviar arquivo do termo para a nuvem (HTTP ${cloudRes.status}).`
+          );
+        }
+
+        // Passo 2: envia apenas a URL leve para a API ler com Gemini
+        response = await fetch("/api/admin/adocoes/ler-termo", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            termo_url: cloudJson.secure_url,
+            mimeType: finalMime,
+          }),
+        });
+      } else {
+        // Fallback se Cloudinary não estiver configurado
+        if (uploadBlob.size > 4 * 1024 * 1024) {
+          throw new Error(
+            "Arquivo acima de 4 MB sem Cloudinary configurado. Reduza o tamanho do arquivo e tente novamente."
+          );
+        }
+        const formData = new FormData();
+        formData.append("file", uploadBlob, finalFileName);
+        response = await fetch("/api/admin/adocoes/ler-termo", {
+          method: "POST",
+          body: formData,
+        });
+      }
+
+      const payload = await lerJsonSeguro<{
         dados?: TermoAdocaoExtraido;
         termo_url?: string | null;
         aviso_upload?: string | null;
         error?: string;
-      };
+      }>(response);
 
       if (!response.ok || !payload.dados) {
         throw new Error(

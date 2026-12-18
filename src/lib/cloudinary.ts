@@ -188,6 +188,60 @@ export async function uploadTermoAdocaoCloudinary(params: {
 }
 
 /**
+ * Gera parâmetros assinados (sem expor API Secret) para upload direto do navegador
+ * ao Cloudinary, contornando o limite de 4,5 MB das rotas serverless da Vercel.
+ */
+export function gerarAssinaturaUploadTermo(params: {
+  mimeType: string;
+}): {
+  cloudName: string;
+  apiKey: string;
+  timestamp: string;
+  folder: string;
+  publicId: string;
+  signature: string;
+  resourceType: "image" | "raw";
+  uploadUrl: string;
+} {
+  const { cloudName, apiKey, apiSecret } = getCloudinaryConfig();
+  if (!cloudName || !apiKey || !apiSecret) {
+    throw new Error("Credenciais do Cloudinary não configuradas.");
+  }
+
+  const mime = (params.mimeType || "").toLowerCase();
+  const isImage = mime.startsWith("image/") && !mime.includes("svg");
+  const resourceType: "image" | "raw" = isImage ? "image" : "raw";
+  const folder = "cat-logo-animais/termos-adocao";
+  const ext =
+    mime === "application/pdf"
+      ? "pdf"
+      : mime === "image/png"
+        ? "png"
+        : mime === "image/webp"
+          ? "webp"
+          : "jpg";
+
+  const baseId = `termo_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
+  const publicId = isImage ? baseId : `${baseId}.${ext}`;
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = gerarAssinaturaCloudinary(
+    { folder, public_id: publicId, timestamp },
+    apiSecret
+  );
+
+  return {
+    cloudName,
+    apiKey,
+    timestamp,
+    folder,
+    publicId,
+    signature,
+    resourceType,
+    uploadUrl: `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${resourceType}/upload`,
+  };
+}
+
+/**
  * Extrai o public_id de uma URL do Cloudinary para permitir exclusão limpa.
  */
 export function extrairPublicIdCloudinary(url: string): string | null {

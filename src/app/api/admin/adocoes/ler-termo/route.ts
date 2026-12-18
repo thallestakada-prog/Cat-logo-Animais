@@ -17,6 +17,18 @@ const ALLOWED_MIMES = new Set([
   "image/webp",
 ]);
 
+function isSafeCloudinaryUrl(urlStr: string): boolean {
+  try {
+    const parsed = new URL(urlStr);
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname === "res.cloudinary.com"
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: NextRequest) {
   const authenticated = await isAdminAuthenticated();
   if (!authenticated) {
@@ -24,6 +36,93 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const contentType = (request.headers.get("content-type") || "").toLowerCase();
+
+    // Caminho 1 (preferencial): JSON com termo_url já enviado direto ao Cloudinary
+    // Evita completamente o limite de 4,5 MB de payload da Vercel (funciona até 10 MB!)
+    if (contentType.includes("application/json")) {
+      const body = (await request.json().catch(() => null)) as {
+        termo_url?: string;
+        mimeType?: string;
+      } | null;
+
+      const termoUrl = (body?.termo_url || "").trim();
+      const mimeRaw = (body?.mimeType || "").toLowerCase();
+      const mimeType =
+        mimeRaw === "image/jpg"
+          ? "image/jpeg"
+          : ALLOWED_MIMES.has(mimeRaw)
+            ? mimeRaw
+            : termoUrl.toLowerCase().endsWith(".pdf")
+              ? "application/pdf"
+              : "image/jpeg";
+
+      if (!termoUrl || !isSafeCloudinaryUrl(termoUrl)) {
+        return NextResponse.json(
+          { error: "URL do Termo de Adoção inválida." },
+          { status: 400 }
+        );
+      }
+
+      // Para imagens no Cloudinary, pedimos uma versão otimizada (w_1600,q_auto) para OCR rápido
+      const urlParaLeitura =
+        mimeType !== "application/pdf" &&
+        termoUrl.includes("/image/upload/") &&
+        !termoUrl.includes("/image/upload/f_auto")
+          ? termoUrl.replace(
+              "/image/upload/",
+              "/image/upload/f_auto,q_auto,w_1600,c_limit/"
+            )
+          : termoUrl;
+
+      const fileRes = await fetch(urlParaLeitura, { cache: "no-store" });
+      if (!fileRes.ok) {
+        throw new Error(
+          `Não foi possível baixar o documento arquivado (HTTP ${fileRes.status}).`
+        );
+      }
+
+      const arrayBuffer = await fileRes.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      if (buffer.byteLength === 0) {
+        throw new Error("O arquivo enviado está vazio.");
+      }
+
+      const detectedContentType = (
+        fileRes.headers.get("content-type") || mimeType
+      )
+        .split(";")[0]
+        .trim()
+        .toLowerCase();
+      const finalMime =
+        detectedContentType === "application/pdf" ||
+        detectedContentType.startsWith("image/")
+          ? detectedContentType
+          : mimeType;
+
+      const dados = await extrairDadosTermoAdocao(
+        buffer.toString("base64"),
+        finalMime
+      );
+
+      const urlFinal =
+        mimeType !== "application/pdf" &&
+        termoUrl.includes("/image/upload/") &&
+        !termoUrl.includes("/image/upload/f_auto")
+          ? termoUrl.replace(
+              "/image/upload/",
+              "/image/upload/f_auto,q_auto,w_1600,c_limit/"
+            )
+          : termoUrl;
+
+      return NextResponse.json({
+        dados,
+        termo_url: urlFinal,
+        aviso_upload: null,
+      });
+    }
+
+    // Caminho 2 (fallback): FormData direto para arquivos pequenos (<= 4 MB)
     const formData = await request.formData();
     const file = formData.get("file");
 
@@ -58,7 +157,6 @@ export async function POST(request: NextRequest) {
     const buffer = Buffer.from(arrayBuffer);
     const base64 = buffer.toString("base64");
 
-    // Roda leitura por IA (Gemini) e arquivamento no Cloudinary em paralelo
     const [dados, uploadRes] = await Promise.all([
       extrairDadosTermoAdocao(base64, mimeType),
       isCloudinaryConfigured()
