@@ -5,9 +5,10 @@ import { isAdminAuthenticated, isAdminPasswordConfigured } from "@/lib/auth";
 import {
   createSupabaseAdminClient,
   isSupabaseAdminConfigured,
+  TABLE_ADOCOES,
   TABLE_CAES,
 } from "@/lib/supabase";
-import { obterEspecie, type Cao } from "@/types/cao";
+import { obterEspecie, type AdocaoRegistro, type Cao } from "@/types/cao";
 
 export const dynamic = "force-dynamic";
 
@@ -33,19 +34,30 @@ export default async function AdminPage() {
   if (supabaseConfigured) {
     try {
       const supabase = createSupabaseAdminClient();
-      const { data, error } = await supabase
-        .from(TABLE_CAES)
-        .select("*")
-        .order("created_at", { ascending: false });
+      const [caesRes, adocoesRes] = await Promise.all([
+        supabase
+          .from(TABLE_CAES)
+          .select("*")
+          .order("created_at", { ascending: false }),
+        supabase.from(TABLE_ADOCOES).select("*"),
+      ]);
 
-      if (error) {
-        console.error("[AdminPage] Erro Supabase:", error);
+      if (caesRes.error) {
+        console.error("[AdminPage] Erro Supabase:", caesRes.error);
         initialError =
           "Não foi possível consultar a tabela 'caes'. Verifique se o script schema.sql já foi executado no Supabase.";
       } else {
-        caes = ((data as Cao[]) ?? []).map((item) => ({
+        const mapaAdocoes = new Map<string, AdocaoRegistro>();
+        if (!adocoesRes.error && Array.isArray(adocoesRes.data)) {
+          for (const reg of adocoesRes.data as AdocaoRegistro[]) {
+            mapaAdocoes.set(reg.cao_id, reg);
+          }
+        }
+
+        caes = ((caesRes.data as Cao[]) ?? []).map((item) => ({
           ...item,
           especie: obterEspecie(item.especie),
+          adocao: mapaAdocoes.get(item.id) ?? null,
         }));
       }
     } catch (err) {

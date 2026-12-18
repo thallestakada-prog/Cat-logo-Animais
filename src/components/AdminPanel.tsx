@@ -12,6 +12,8 @@ import {
   CloudUpload,
   Dog,
   ExternalLink,
+  FileText,
+  HeartHandshake,
   Loader2,
   LogOut,
   MapPin,
@@ -23,10 +25,14 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+import { AdoptionModal } from "@/components/AdoptionModal";
+import { AdoptionReportModal } from "@/components/AdoptionReportModal";
 import { CmtuBrand } from "@/components/CmtuBrand";
 import { DogEditModal } from "@/components/DogEditModal";
 import { SmartUploadForm } from "@/components/SmartUploadForm";
 import {
+  formatarCpf,
+  formatarDataBr,
   formatarPeso,
   LOCAIS_SUGERIDOS_PADRAO,
   obterEspecie,
@@ -63,6 +69,8 @@ export function AdminPanel({
   const [filtroStatus, setFiltroStatus] = useState<StatusCao | "todos">("todos");
 
   const [editingCao, setEditingCao] = useState<Cao | null>(null);
+  const [adoptingCao, setAdoptingCao] = useState<Cao | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const [quickLocationId, setQuickLocationId] = useState<string | null>(null);
   const [quickLocationValue, setQuickLocationValue] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -221,8 +229,14 @@ export function AdminPanel({
     return { total: caes.length, disponiveis, adotados, cachorros, gatos };
   }, [caes]);
 
+  const caesAdotados = useMemo(
+    () => caes.filter((cao) => cao.status === "adotado"),
+    [caes]
+  );
+
   const caesFiltrados = useMemo(() => {
     const termo = busca.trim().toLocaleLowerCase("pt-BR");
+    const termoDigitos = busca.replace(/\D/g, "");
     return caes.filter((cao) => {
       const especie = obterEspecie(cao.especie);
       if (filtroEspecie !== "todos" && especie !== filtroEspecie) {
@@ -237,10 +251,16 @@ export function AdminPanel({
         ).toLocaleLowerCase("pt-BR");
         const localTexto = cao.localizacao.toLocaleLowerCase("pt-BR");
         const especieTexto = especie.toLocaleLowerCase("pt-BR");
+        const adotanteTexto = (
+          cao.adocao?.adotante_nome || ""
+        ).toLocaleLowerCase("pt-BR");
+        const adotanteCpf = (cao.adocao?.adotante_cpf || "").replace(/\D/g, "");
         return (
           nomeTexto.includes(termo) ||
           localTexto.includes(termo) ||
-          especieTexto.includes(termo)
+          especieTexto.includes(termo) ||
+          adotanteTexto.includes(termo) ||
+          (termoDigitos.length > 0 && adotanteCpf.includes(termoDigitos))
         );
       }
       return true;
@@ -259,15 +279,23 @@ export function AdminPanel({
   }
 
   async function handleToggleStatus(cao: Cao) {
-    const novoStatus: StatusCao =
-      cao.status === "adotado" ? "disponivel" : "adotado";
+    if (cao.status === "disponivel") {
+      // Abre o formulário de dados do adotante para registrar a adoção
+      setAdoptingCao(cao);
+      return;
+    }
+
+    const confirmar = window.confirm(
+      "Deseja recolocar este animal como disponível na vitrine? O registro de dados do adotante vinculado a ele será removido."
+    );
+    if (!confirmar) return;
+
     setBusyId(cao.id);
     try {
-      const response = await fetch(`/api/admin/caes/${cao.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: novoStatus }),
-      });
+      const response = await fetch(
+        `/api/admin/adocoes?cao_id=${encodeURIComponent(cao.id)}`,
+        { method: "DELETE" }
+      );
       const data = (await response.json()) as { cao?: Cao; error?: string };
       if (!response.ok || !data.cao) {
         throw new Error(data.error || "Não foi possível atualizar o status.");
@@ -276,11 +304,7 @@ export function AdminPanel({
       setCaes((prev) =>
         prev.map((item) => (item.id === cao.id ? data.cao! : item))
       );
-      notify(
-        novoStatus === "adotado"
-          ? "Animal marcado como adotado!"
-          : "Animal recolocado como disponível na vitrine."
-      );
+      notify("Animal recolocado como disponível na vitrine.");
     } catch (err) {
       notify(
         err instanceof Error ? err.message : "Erro ao atualizar status.",
@@ -371,6 +395,16 @@ export function AdminPanel({
           />
 
           <div className="header-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setReportOpen(true)}
+              id="admin-open-report-header"
+            >
+              <FileText size={15} aria-hidden="true" />
+              Relatório de Adoções ({contadores.adotados})
+            </button>
+
             <Link href="/" className="header-link" id="admin-back-showcase">
               <ExternalLink size={15} aria-hidden="true" />
               Ver vitrine pública
@@ -508,21 +542,38 @@ export function AdminPanel({
             className="panel-card"
             aria-labelledby="gerenciamento-caes-title"
           >
-            <div className="panel-header">
+            <div
+              className="panel-header"
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                gap: 14,
+                flexWrap: "wrap",
+              }}
+            >
               <div>
                 <h2 id="gerenciamento-caes-title" className="panel-title">
                   Animais cadastrados
                 </h2>
                 <p className="panel-subtitle">
-                  Edite informações de cães e gatos, atualize o local
-                  rapidamente, marque como adotado com um clique ou exclua
-                  registros.
+                  Edite informações de cães e gatos, registre os dados do
+                  adotante ao marcar como adotado e gere relatórios completos.
                 </p>
               </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setReportOpen(true)}
+                id="admin-open-report-panel"
+              >
+                <FileText size={15} aria-hidden="true" />
+                Gerar Relatório de Adoções ({contadores.adotados})
+              </button>
             </div>
 
             <div className="admin-list-controls">
-              <div className="search-field" style={{ maxWidth: 320 }}>
+              <div className="search-field" style={{ maxWidth: 340 }}>
                 <Search
                   size={16}
                   className="search-icon"
@@ -532,7 +583,7 @@ export function AdminPanel({
                   id="admin-search-input"
                   type="search"
                   className="search-input"
-                  placeholder="Filtrar por nome, espécie ou local..."
+                  placeholder="Filtrar por animal, adotante, CPF ou local..."
                   value={busca}
                   onChange={(e) => setBusca(e.target.value)}
                 />
@@ -751,6 +802,54 @@ export function AdminPanel({
                             </span>
                           )}
                         </div>
+                        {cao.status === "adotado" && (
+                          <div
+                            style={{
+                              marginTop: 6,
+                              fontSize: "0.8rem",
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 8,
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            {cao.adocao ? (
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 6,
+                                  padding: "3px 10px",
+                                  borderRadius: 999,
+                                  background: "#e9f6ef",
+                                  color: "#14613d",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                <HeartHandshake size={13} aria-hidden="true" />
+                                Adotado por {cao.adocao.adotante_nome} (CPF{" "}
+                                {formatarCpf(cao.adocao.adotante_cpf)}) •{" "}
+                                {formatarDataBr(cao.adocao.data_adocao)}
+                              </span>
+                            ) : (
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 6,
+                                  padding: "3px 10px",
+                                  borderRadius: 999,
+                                  background: "#fcf6e6",
+                                  border: "1px solid #ead49e",
+                                  color: "#755312",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Dados do adotante não preenchidos
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className="admin-dog-actions">
@@ -770,19 +869,33 @@ export function AdminPanel({
                             Marcar como Adotado
                           </button>
                         ) : (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => handleToggleStatus(cao)}
-                            disabled={isBusy}
-                          >
-                            {isBusy ? (
-                              <Loader2 size={14} className="spin" />
-                            ) : (
-                              <RotateCcw size={14} />
-                            )}
-                            Tornar Disponível
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-adopt btn-sm"
+                              onClick={() => setAdoptingCao(cao)}
+                              disabled={isBusy}
+                              id={`adopter-form-${cao.id}`}
+                            >
+                              <HeartHandshake size={14} />
+                              {cao.adocao
+                                ? "Dados do Adotante"
+                                : "Preencher Adotante"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => handleToggleStatus(cao)}
+                              disabled={isBusy}
+                            >
+                              {isBusy ? (
+                                <Loader2 size={14} className="spin" />
+                              ) : (
+                                <RotateCcw size={14} />
+                              )}
+                              Tornar Disponível
+                            </button>
+                          </>
                         )}
 
                         <button
@@ -849,10 +962,43 @@ export function AdminPanel({
           onUpdated={(atualizado) => {
             setCaes((prev) =>
               prev.map((item) =>
-                item.id === atualizado.id ? atualizado : item
+                item.id === atualizado.id
+                  ? { ...atualizado, adocao: item.adocao ?? null }
+                  : item
               )
             );
             notify("Cadastro atualizado com sucesso.");
+          }}
+        />
+      )}
+
+      {reportOpen && (
+        <AdoptionReportModal
+          caesAdotados={caesAdotados}
+          onClose={() => setReportOpen(false)}
+          onEditAdopter={(cao) => {
+            setAdoptingCao(cao);
+          }}
+        />
+      )}
+
+      {adoptingCao && (
+        <AdoptionModal
+          key={adoptingCao.id}
+          cao={adoptingCao}
+          locaisSugeridos={locaisSugeridos}
+          onClose={() => setAdoptingCao(null)}
+          onSaved={(atualizado) => {
+            setCaes((prev) =>
+              prev.map((item) =>
+                item.id === atualizado.id ? atualizado : item
+              )
+            );
+            notify(
+              adoptingCao.adocao
+                ? "Dados do adotante atualizados com sucesso!"
+                : "Adoção registrada e dados do adotante salvos!"
+            );
           }}
         />
       )}

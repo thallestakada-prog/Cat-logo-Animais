@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export const STORAGE_BUCKET = "fotos-caes";
 export const TABLE_CAES = "caes";
+export const TABLE_ADOCOES = "adocoes";
 
 export function isSupabasePublicConfigured(): boolean {
   return Boolean(

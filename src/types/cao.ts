@@ -3,6 +3,24 @@ export type SexoCao = "Macho" | "Fêmea";
 export type PorteCao = "Pequeno" | "Médio" | "Grande";
 export type StatusCao = "disponivel" | "adotado";
 
+export interface AdocaoRegistro {
+  id: string;
+  cao_id: string;
+  data_adocao: string;
+  adotante_nome: string;
+  adotante_cpf: string;
+  adotante_rg: string | null;
+  adotante_telefone: string;
+  adotante_email: string | null;
+  adotante_endereco: string;
+  adotante_bairro: string | null;
+  adotante_cidade: string;
+  local_adocao: string | null;
+  observacoes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Cao {
   id: string;
   especie?: EspecieAnimal;
@@ -16,6 +34,7 @@ export interface Cao {
   foto_url: string;
   status: StatusCao;
   created_at: string;
+  adocao?: AdocaoRegistro | null;
 }
 
 export interface ProcessamentoAnimalResultado {
@@ -89,6 +108,52 @@ export function formatarPeso(peso: number | string): string {
     ? String(valor)
     : valor.toFixed(1).replace(".", ",");
   return `${formatado} kg`;
+}
+
+export function somenteDigitos(valor: string): string {
+  return (valor || "").replace(/\D/g, "");
+}
+
+export function formatarCpf(valor: string): string {
+  const d = somenteDigitos(valor).slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
+  if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+}
+
+export function validarCpf(valor: string): boolean {
+  const d = somenteDigitos(valor);
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+
+  let soma = 0;
+  for (let i = 0; i < 9; i += 1) soma += Number(d[i]) * (10 - i);
+  let resto = (soma * 10) % 11;
+  if (resto === 10) resto = 0;
+  if (resto !== Number(d[9])) return false;
+
+  soma = 0;
+  for (let i = 0; i < 10; i += 1) soma += Number(d[i]) * (11 - i);
+  resto = (soma * 10) % 11;
+  if (resto === 10) resto = 0;
+  return resto === Number(d[10]);
+}
+
+export function formatarTelefone(valor: string): string {
+  const d = somenteDigitos(valor).slice(0, 11);
+  if (d.length <= 2) return d;
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
+export function formatarDataBr(isoDate: string | null | undefined): string {
+  if (!isoDate) return "—";
+  const match = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+  const dt = new Date(isoDate);
+  if (Number.isNaN(dt.getTime())) return isoDate;
+  return dt.toLocaleDateString("pt-BR");
 }
 
 export function normalizarNumeroWhatsApp(raw: string | undefined): string {

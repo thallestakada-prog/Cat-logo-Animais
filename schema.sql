@@ -100,3 +100,32 @@ create policy "Leitura pública das fotos de cães"
   for select
   to public
   using (bucket_id = 'fotos-caes');
+
+-- -----------------------------------------------------------------------------
+-- 4. Tabela de Adoções e Dados do Adotante: public.adocoes (uso restrito /admin)
+-- RLS ativado SEM políticas públicas para proteger dados pessoais (LGPD).
+-- Acesso exclusivo pelo backend autenticado via SUPABASE_SERVICE_ROLE_KEY.
+-- -----------------------------------------------------------------------------
+create table if not exists public.adocoes (
+  id uuid primary key default gen_random_uuid(),
+  cao_id uuid not null unique references public.caes(id) on delete cascade,
+  data_adocao date not null default current_date,
+  adotante_nome text not null,
+  adotante_cpf text not null,
+  adotante_rg text,
+  adotante_telefone text not null,
+  adotante_email text,
+  adotante_endereco text not null,
+  adotante_bairro text,
+  adotante_cidade text not null default 'Londrina - PR',
+  local_adocao text,
+  observacoes text,
+  created_at timestamp with time zone not null default now(),
+  updated_at timestamp with time zone not null default now()
+);
+
+create index if not exists idx_adocoes_data on public.adocoes (data_adocao desc);
+create index if not exists idx_adocoes_cpf on public.adocoes (adotante_cpf);
+
+alter table public.adocoes enable row level security;
+grant all on table public.adocoes to service_role;
