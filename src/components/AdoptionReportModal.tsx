@@ -167,6 +167,7 @@ export function AdoptionReportModal({
       "Cidade",
       "Local / Evento da Adoção",
       "Observações",
+      "Termo Anexado (URL)",
     ];
 
     const linhas = filtrados.map((cao) => {
@@ -189,6 +190,7 @@ export function AdoptionReportModal({
         a?.adotante_cidade ?? "",
         a?.local_adocao || cao.localizacao,
         a?.observacoes ?? "",
+        a?.termo_url ?? "",
       ]
         .map(escaparCsv)
         .join(";");
@@ -633,14 +635,26 @@ export function AdoptionReportModal({
                           )}
                         </td>
                         <td style={{ padding: "10px 12px", textAlign: "right", whiteSpace: "nowrap" }}>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => onEditAdopter(cao)}
-                          >
-                            <Pencil size={13} />
-                            {a ? "Editar" : "Preencher"}
-                          </button>
+                          <div style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                            {a?.termo_url && (
+                              <a
+                                href={a.termo_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn btn-secondary btn-sm"
+                              >
+                                Ver Termo
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => onEditAdopter(cao)}
+                            >
+                              <Pencil size={13} />
+                              {a ? "Editar" : "Preencher"}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

@@ -120,9 +120,13 @@ create table if not exists public.adocoes (
   adotante_cidade text not null default 'Londrina - PR',
   local_adocao text,
   observacoes text,
+  termo_url text,
   created_at timestamp with time zone not null default now(),
   updated_at timestamp with time zone not null default now()
 );
+
+alter table public.adocoes
+  add column if not exists termo_url text;
 
 create index if not exists idx_adocoes_data on public.adocoes (data_adocao desc);
 create index if not exists idx_adocoes_cpf on public.adocoes (adotante_cpf);

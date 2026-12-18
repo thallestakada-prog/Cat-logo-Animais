@@ -108,6 +108,86 @@ export async function uploadFotoParaCloudinary(params: {
 }
 
 /**
+ * Faz upload assinado do Termo de Adoção preenchido (foto ou PDF <= 10 MB)
+ * para a pasta `cat-logo-animais/termos-adocao` no Cloudinary.
+ */
+export async function uploadTermoAdocaoCloudinary(params: {
+  buffer: Buffer;
+  mimeType: string;
+  fileName: string;
+}): Promise<{ url: string; publicId: string }> {
+  const { cloudName, apiKey, apiSecret } = getCloudinaryConfig();
+  if (!cloudName || !apiKey || !apiSecret) {
+    throw new Error("Credenciais do Cloudinary não configuradas.");
+  }
+
+  if (params.buffer.byteLength > 10 * 1024 * 1024) {
+    throw new Error("O arquivo do termo excede o limite de 10 MB.");
+  }
+
+  const mime = (params.mimeType || "").toLowerCase();
+  const isImage = mime.startsWith("image/") && !mime.includes("svg");
+  const resourceType = isImage ? "image" : "raw";
+  const folder = "cat-logo-animais/termos-adocao";
+  const ext =
+    mime === "application/pdf"
+      ? "pdf"
+      : mime === "image/png"
+        ? "png"
+        : mime === "image/webp"
+          ? "webp"
+          : "jpg";
+
+  const baseId = `termo_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
+  const publicId = isImage ? baseId : `${baseId}.${ext}`;
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = gerarAssinaturaCloudinary(
+    { folder, public_id: publicId, timestamp },
+    apiSecret
+  );
+
+  const formData = new FormData();
+  const blob = new Blob([new Uint8Array(params.buffer)], {
+    type: mime || "application/octet-stream",
+  });
+  formData.append("file", blob, params.fileName || `${baseId}.${ext}`);
+  formData.append("api_key", apiKey);
+  formData.append("timestamp", timestamp);
+  formData.append("folder", folder);
+  formData.append("public_id", publicId);
+  formData.append("signature", signature);
+
+  const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${resourceType}/upload`;
+  const response = await fetch(endpoint, {
+    method: "POST",
+    body: formData,
+  });
+
+  const payload = (await response.json().catch(() => ({}))) as {
+    secure_url?: string;
+    public_id?: string;
+    error?: { message?: string };
+  };
+
+  if (!response.ok || !payload.secure_url) {
+    throw new Error(
+      payload.error?.message ||
+        `Erro ao arquivar termo no Cloudinary (HTTP ${response.status}).`
+    );
+  }
+
+  return {
+    url: isImage
+      ? payload.secure_url.replace(
+          "/image/upload/",
+          "/image/upload/f_auto,q_auto,w_1600,c_limit/"
+        )
+      : payload.secure_url,
+    publicId: payload.public_id || `${folder}/${publicId}`,
+  };
+}
+
+/**
  * Extrai o public_id de uma URL do Cloudinary para permitir exclusão limpa.
  */
 export function extrairPublicIdCloudinary(url: string): string | null {

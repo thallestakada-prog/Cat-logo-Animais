@@ -17,8 +17,23 @@ export interface AdocaoRegistro {
   adotante_cidade: string;
   local_adocao: string | null;
   observacoes: string | null;
+  termo_url?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface TermoAdocaoExtraido {
+  data_adocao: string | null;
+  adotante_nome: string | null;
+  adotante_cpf: string | null;
+  adotante_rg: string | null;
+  adotante_telefone: string | null;
+  adotante_email: string | null;
+  adotante_endereco: string | null;
+  adotante_bairro: string | null;
+  adotante_cidade: string | null;
+  local_adocao: string | null;
+  observacoes: string | null;
 }
 
 export interface Cao {

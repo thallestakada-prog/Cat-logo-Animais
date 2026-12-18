@@ -29,6 +29,7 @@ interface SaveAdocaoBody {
   adotante_cidade?: string;
   local_adocao?: string | null;
   observacoes?: string | null;
+  termo_url?: string | null;
 }
 
 export async function GET() {
@@ -109,6 +110,7 @@ export async function POST(request: NextRequest) {
     const adotanteCidade = (body.adotante_cidade || "").trim() || "Londrina - PR";
     const localAdocao = (body.local_adocao || "").trim() || null;
     const observacoes = (body.observacoes || "").trim() || null;
+    const termoUrl = (body.termo_url || "").trim() || null;
 
     if (!caoId) {
       return NextResponse.json(
@@ -143,28 +145,44 @@ export async function POST(request: NextRequest) {
 
     const supabase = createSupabaseAdminClient();
 
-    const { data: adocaoData, error: adocaoError } = await supabase
+    const basePayload = {
+      cao_id: caoId,
+      data_adocao: dataAdocao,
+      adotante_nome: adotanteNome,
+      adotante_cpf: cpfDigits,
+      adotante_rg: adotanteRg,
+      adotante_telefone: adotanteTelefone,
+      adotante_email: adotanteEmail,
+      adotante_endereco: adotanteEndereco,
+      adotante_bairro: adotanteBairro,
+      adotante_cidade: adotanteCidade,
+      local_adocao: localAdocao,
+      observacoes,
+      updated_at: new Date().toISOString(),
+    };
+
+    let { data: adocaoData, error: adocaoError } = await supabase
       .from(TABLE_ADOCOES)
       .upsert(
-        {
-          cao_id: caoId,
-          data_adocao: dataAdocao,
-          adotante_nome: adotanteNome,
-          adotante_cpf: cpfDigits,
-          adotante_rg: adotanteRg,
-          adotante_telefone: adotanteTelefone,
-          adotante_email: adotanteEmail,
-          adotante_endereco: adotanteEndereco,
-          adotante_bairro: adotanteBairro,
-          adotante_cidade: adotanteCidade,
-          local_adocao: localAdocao,
-          observacoes,
-          updated_at: new Date().toISOString(),
-        },
+        { ...basePayload, termo_url: termoUrl },
         { onConflict: "cao_id" }
       )
       .select("*")
       .single();
+
+    // Fallback se a coluna termo_url ainda não tiver sido criada no Supabase
+    if (
+      adocaoError &&
+      adocaoError.message?.toLowerCase().includes("termo_url")
+    ) {
+      const retry = await supabase
+        .from(TABLE_ADOCOES)
+        .upsert(basePayload, { onConflict: "cao_id" })
+        .select("*")
+        .single();
+      adocaoData = retry.data;
+      adocaoError = retry.error;
+    }
 
     if (adocaoError) {
       console.error("[POST /api/admin/adocoes] Erro upsert:", adocaoError);

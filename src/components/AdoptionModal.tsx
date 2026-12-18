@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
+  FileUp,
   HeartHandshake,
   Loader2,
+  Sparkles,
   X,
 } from "lucide-react";
+import { prepareImageForUpload } from "@/lib/image-client";
 import {
   formatarCpf,
   formatarTelefone,
@@ -16,13 +20,14 @@ import {
   somenteDigitos,
   validarCpf,
   type Cao,
+  type TermoAdocaoExtraido,
 } from "@/types/cao";
 
 interface AdoptionModalProps {
   cao: Cao;
   locaisSugeridos: string[];
   onClose: () => void;
-  onSaved: (caoAtualizado: Cao) => void;
+  onSaved: (caoAtualizado: Cao, mensagemCustom?: string) => void;
 }
 
 function hojeIso(): string {
@@ -31,6 +36,15 @@ function hojeIso(): string {
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+function base64ParaBlob(base64: string, mimeType: string): Blob {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType });
 }
 
 export function AdoptionModal({
@@ -74,13 +88,26 @@ export function AdoptionModal({
     existente?.local_adocao ?? cao.localizacao ?? ""
   );
   const [observacoes, setObservacoes] = useState(existente?.observacoes ?? "");
+  const [termoUrl, setTermoUrl] = useState<string | null>(
+    existente?.termo_url ?? null
+  );
+
+  // Leitura automática do Termo de Adoção por IA
+  const [autoCadastrarAoLer, setAutoCadastrarAoLer] = useState(true);
+  const [lendoTermo, setLendoTermo] = useState(false);
+  const [statusLeitura, setStatusLeitura] = useState<{
+    tipo: "sucesso" | "aviso";
+    mensagem: string;
+  } | null>(null);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const ocupado = saving || lendoTermo;
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !saving) onClose();
+      if (event.key === "Escape" && !ocupado) onClose();
     };
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", handleKeyDown);
@@ -88,7 +115,178 @@ export function AdoptionModal({
       document.body.style.overflow = "";
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [saving, onClose]);
+  }, [ocupado, onClose]);
+
+  async function salvarNoBanco(dados: {
+    data_adocao: string;
+    adotante_nome: string;
+    adotante_cpf: string;
+    adotante_rg: string | null;
+    adotante_telefone: string;
+    adotante_email: string | null;
+    adotante_endereco: string;
+    adotante_bairro: string | null;
+    adotante_cidade: string;
+    local_adocao: string | null;
+    observacoes: string | null;
+    termo_url: string | null;
+  }): Promise<Cao> {
+    const response = await fetch("/api/admin/adocoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        cao_id: cao.id,
+        ...dados,
+      }),
+    });
+
+    const data = (await response.json()) as { cao?: Cao; error?: string };
+    if (!response.ok || !data.cao) {
+      throw new Error(data.error || "Não foi possível registrar a adoção.");
+    }
+    return data.cao;
+  }
+
+  async function handleUploadTermo(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setError(null);
+    setStatusLeitura(null);
+    setLendoTermo(true);
+
+    try {
+      const isPdf =
+        file.type === "application/pdf" ||
+        file.name.toLowerCase().endsWith(".pdf");
+
+      if (!isPdf && !file.type.startsWith("image/")) {
+        throw new Error(
+          "Envie o Termo de Adoção em PDF ou foto (JPG, PNG ou WebP)."
+        );
+      }
+
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error("O arquivo do termo excede o limite de 10 MB.");
+      }
+
+      const formData = new FormData();
+      if (!isPdf && file.size > 1.5 * 1024 * 1024) {
+        // Comprime foto de celular para upload rápido e dentro do limite serverless
+        const prepared = await prepareImageForUpload(file);
+        const blob = base64ParaBlob(prepared.base64, prepared.mimeType);
+        formData.append("file", blob, file.name || "termo-adocao.jpg");
+      } else {
+        formData.append("file", file, file.name || "termo-adocao");
+      }
+
+      const response = await fetch("/api/admin/adocoes/ler-termo", {
+        method: "POST",
+        body: formData,
+      });
+
+      const payload = (await response.json()) as {
+        dados?: TermoAdocaoExtraido;
+        termo_url?: string | null;
+        aviso_upload?: string | null;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.dados) {
+        throw new Error(
+          payload.error || "Não foi possível ler os dados do Termo de Adoção."
+        );
+      }
+
+      const d = payload.dados;
+      const novoData = d.data_adocao || dataAdocao || hojeIso();
+      const novoNome = d.adotante_nome || adotanteNome;
+      const novoCpf = d.adotante_cpf
+        ? formatarCpf(d.adotante_cpf)
+        : adotanteCpf;
+      const novoRg = d.adotante_rg ?? adotanteRg;
+      const novoTelefone = d.adotante_telefone
+        ? formatarTelefone(d.adotante_telefone)
+        : adotanteTelefone;
+      const novoEmail = d.adotante_email ?? adotanteEmail;
+      const novoEndereco = d.adotante_endereco || adotanteEndereco;
+      const novoBairro = d.adotante_bairro ?? adotanteBairro;
+      const novoCidade = d.adotante_cidade || adotanteCidade || "Londrina - PR";
+      const novoLocal = d.local_adocao || localAdocao || cao.localizacao || "";
+      const novoObs = d.observacoes ?? observacoes;
+      const novoTermoUrl = payload.termo_url || termoUrl;
+
+      // Preenche todos os campos do formulário na tela
+      setDataAdocao(novoData);
+      setAdotanteNome(novoNome);
+      setAdotanteCpf(novoCpf);
+      setAdotanteRg(novoRg);
+      setAdotanteTelefone(novoTelefone);
+      setAdotanteEmail(novoEmail);
+      setAdotanteEndereco(novoEndereco);
+      setAdotanteBairro(novoBairro);
+      setAdotanteCidade(novoCidade);
+      setLocalAdocao(novoLocal);
+      setObservacoes(novoObs);
+      if (novoTermoUrl) setTermoUrl(novoTermoUrl);
+
+      // Verifica se todos os campos obrigatórios vieram completos e válidos
+      const pendencias: string[] = [];
+      if (novoNome.trim().length < 3) pendencias.push("Nome completo");
+      if (!validarCpf(novoCpf)) pendencias.push("CPF válido (11 dígitos)");
+      if (somenteDigitos(novoTelefone).length < 10)
+        pendencias.push("Telefone com DDD");
+      if (novoEndereco.trim().length < 4) pendencias.push("Endereço");
+
+      if (autoCadastrarAoLer && pendencias.length === 0) {
+        setSaving(true);
+        const caoSalvo = await salvarNoBanco({
+          data_adocao: novoData,
+          adotante_nome: novoNome.trim(),
+          adotante_cpf: somenteDigitos(novoCpf),
+          adotante_rg: novoRg.trim() || null,
+          adotante_telefone: novoTelefone.trim(),
+          adotante_email: novoEmail.trim() || null,
+          adotante_endereco: novoEndereco.trim(),
+          adotante_bairro: novoBairro.trim() || null,
+          adotante_cidade: novoCidade.trim() || "Londrina - PR",
+          local_adocao: novoLocal.trim() || null,
+          observacoes: novoObs.trim() || null,
+          termo_url: novoTermoUrl,
+        });
+
+        onSaved(
+          caoSalvo,
+          `Termo lido por IA e adoção cadastrada automaticamente para ${novoNome.trim()}!`
+        );
+        onClose();
+        return;
+      }
+
+      if (pendencias.length > 0) {
+        setStatusLeitura({
+          tipo: "aviso",
+          mensagem: `Termo lido! Os campos identificados já foram preenchidos abaixo. Confira/complete: ${pendencias.join(", ")} e clique em salvar.`,
+        });
+      } else {
+        setStatusLeitura({
+          tipo: "sucesso",
+          mensagem:
+            "Termo lido com sucesso! Todos os campos foram preenchidos automaticamente — confira e clique em salvar.",
+        });
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Erro ao processar o Termo de Adoção."
+      );
+    } finally {
+      setLendoTermo(false);
+      setSaving(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -113,31 +311,22 @@ export function AdoptionModal({
 
     setSaving(true);
     try {
-      const response = await fetch("/api/admin/adocoes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          cao_id: cao.id,
-          data_adocao: dataAdocao,
-          adotante_nome: adotanteNome.trim(),
-          adotante_cpf: somenteDigitos(adotanteCpf),
-          adotante_rg: adotanteRg.trim() || null,
-          adotante_telefone: adotanteTelefone.trim(),
-          adotante_email: adotanteEmail.trim() || null,
-          adotante_endereco: adotanteEndereco.trim(),
-          adotante_bairro: adotanteBairro.trim() || null,
-          adotante_cidade: adotanteCidade.trim() || "Londrina - PR",
-          local_adocao: localAdocao.trim() || null,
-          observacoes: observacoes.trim() || null,
-        }),
+      const caoAtualizado = await salvarNoBanco({
+        data_adocao: dataAdocao,
+        adotante_nome: adotanteNome.trim(),
+        adotante_cpf: somenteDigitos(adotanteCpf),
+        adotante_rg: adotanteRg.trim() || null,
+        adotante_telefone: adotanteTelefone.trim(),
+        adotante_email: adotanteEmail.trim() || null,
+        adotante_endereco: adotanteEndereco.trim(),
+        adotante_bairro: adotanteBairro.trim() || null,
+        adotante_cidade: adotanteCidade.trim() || "Londrina - PR",
+        local_adocao: localAdocao.trim() || null,
+        observacoes: observacoes.trim() || null,
+        termo_url: termoUrl,
       });
 
-      const data = (await response.json()) as { cao?: Cao; error?: string };
-      if (!response.ok || !data.cao) {
-        throw new Error(data.error || "Não foi possível registrar a adoção.");
-      }
-
-      onSaved(data.cao);
+      onSaved(caoAtualizado);
       onClose();
     } catch (err) {
       setError(
@@ -155,10 +344,10 @@ export function AdoptionModal({
       aria-modal="true"
       aria-labelledby="adoption-modal-heading"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose();
+        if (e.target === e.currentTarget && !ocupado) onClose();
       }}
     >
-      <div className="modal-dialog" style={{ maxWidth: 680 }}>
+      <div className="modal-dialog" style={{ maxWidth: 700 }}>
         <div className="modal-header">
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <HeartHandshake size={20} color="#1b7a4e" aria-hidden="true" />
@@ -172,7 +361,7 @@ export function AdoptionModal({
             type="button"
             className="modal-close-btn"
             onClick={onClose}
-            disabled={saving}
+            disabled={ocupado}
             aria-label="Fechar formulário de adoção"
           >
             <X size={18} />
@@ -191,7 +380,7 @@ export function AdoptionModal({
                 borderRadius: 12,
                 background: "#f4f6fb",
                 border: "1px solid #dfe3ee",
-                marginBottom: 18,
+                marginBottom: 16,
               }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -208,7 +397,9 @@ export function AdoptionModal({
                 }}
               />
               <div style={{ minWidth: 0 }}>
-                <strong style={{ display: "block", fontSize: 15, color: "#1d1c3e" }}>
+                <strong
+                  style={{ display: "block", fontSize: 15, color: "#1d1c3e" }}
+                >
                   {nomeAnimal}
                 </strong>
                 <span style={{ fontSize: 13, color: "#4c5166" }}>
@@ -218,8 +409,170 @@ export function AdoptionModal({
               </div>
             </div>
 
+            {/* Upload do Termo de Adoção com Leitura e Cadastro Automático (IA) */}
+            <div
+              style={{
+                padding: "14px 16px",
+                borderRadius: 12,
+                background: "#eff6ff",
+                border: "1px dashed #93c5fd",
+                marginBottom: 18,
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div style={{ flex: "1 1 260px" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      fontWeight: 700,
+                      fontSize: 13.5,
+                      color: "#1e3a8a",
+                    }}
+                  >
+                    <Sparkles size={15} aria-hidden="true" />
+                    Importar Termo de Adoção Preenchido (Leitura Automática)
+                  </div>
+                  <p
+                    style={{
+                      fontSize: 12,
+                      color: "#1e40af",
+                      marginTop: 3,
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    Envie o <strong>PDF</strong> ou <strong>foto</strong> do
+                    termo assinado (impresso ou à mão). A IA lê os dados,
+                    arquiva o documento e preenche/cadastra automaticamente.
+                  </p>
+                </div>
+
+                <label
+                  htmlFor="termo-adocao-upload"
+                  className="btn btn-primary btn-sm"
+                  style={{
+                    cursor: ocupado ? "not-allowed" : "pointer",
+                    opacity: ocupado ? 0.65 : 1,
+                    flexShrink: 0,
+                  }}
+                >
+                  {lendoTermo ? (
+                    <>
+                      <Loader2 size={15} className="spin" />
+                      Lendo termo com IA...
+                    </>
+                  ) : (
+                    <>
+                      <FileUp size={15} />
+                      Enviar Termo (PDF / Foto)
+                    </>
+                  )}
+                </label>
+                <input
+                  id="termo-adocao-upload"
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  onChange={handleUploadTermo}
+                  disabled={ocupado}
+                  style={{ display: "none" }}
+                />
+              </div>
+
+              <div
+                style={{
+                  marginTop: 10,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  flexWrap: "wrap",
+                }}
+              >
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 7,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: "#1e3a8a",
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={autoCadastrarAoLer}
+                    onChange={(e) => setAutoCadastrarAoLer(e.target.checked)}
+                    disabled={ocupado}
+                  />
+                  Cadastrar automaticamente ao finalizar a leitura (quando todos
+                  os campos obrigatórios forem identificados)
+                </label>
+
+                {termoUrl && (
+                  <a
+                    href={termoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: "#14613d",
+                      textDecoration: "underline",
+                    }}
+                  >
+                    <ExternalLink size={13} />
+                    Ver termo anexado
+                  </a>
+                )}
+              </div>
+            </div>
+
+            {statusLeitura && (
+              <div
+                className={`alert ${
+                  statusLeitura.tipo === "aviso"
+                    ? "alert-warning"
+                    : "alert-success"
+                }`}
+                role="status"
+                style={{
+                  marginBottom: 16,
+                  background:
+                    statusLeitura.tipo === "sucesso" ? "#e9f6ef" : undefined,
+                  borderColor:
+                    statusLeitura.tipo === "sucesso" ? "#a7f3d0" : undefined,
+                  color:
+                    statusLeitura.tipo === "sucesso" ? "#14613d" : undefined,
+                }}
+              >
+                {statusLeitura.tipo === "sucesso" ? (
+                  <CheckCircle2 size={18} />
+                ) : (
+                  <AlertCircle size={18} />
+                )}
+                <span>{statusLeitura.mensagem}</span>
+              </div>
+            )}
+
             {error && (
-              <div className="alert alert-error" role="alert" style={{ marginBottom: 16 }}>
+              <div
+                className="alert alert-error"
+                role="alert"
+                style={{ marginBottom: 16 }}
+              >
                 <AlertCircle size={18} />
                 <span>{error}</span>
               </div>
@@ -417,14 +770,14 @@ export function AdoptionModal({
               type="button"
               className="btn btn-secondary"
               onClick={onClose}
-              disabled={saving}
+              disabled={ocupado}
             >
               Cancelar
             </button>
             <button
               type="submit"
               className="btn btn-adopt"
-              disabled={saving}
+              disabled={ocupado}
               id="adoption-save-btn"
             >
               {saving ? (

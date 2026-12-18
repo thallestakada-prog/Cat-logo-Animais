@@ -6,6 +6,7 @@ import {
   type EspecieAnimal,
   type PorteCao,
   type ProcessamentoAnimalResultado,
+  type TermoAdocaoExtraido,
 } from "@/types/cao";
 
 const DEFAULT_IMAGE_MODEL = "gemini-2.5-flash-image";
@@ -296,4 +297,139 @@ export async function refinarHistoriaComIA(params: {
   }
 
   return texto;
+}
+
+function limparCampoTexto(val: unknown): string | null {
+  if (typeof val !== "string") return null;
+  const limpo = val.trim();
+  if (!limpo || /^(null|n\/a|não informado|nao informado|-|—)$/i.test(limpo)) {
+    return null;
+  }
+  return limpo;
+}
+
+function normalizarDataIso(val: unknown): string | null {
+  const s = limparCampoTexto(val);
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const br = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);
+  if (br) {
+    const dia = br[1].padStart(2, "0");
+    const mes = br[2].padStart(2, "0");
+    const ano = br[3].length === 2 ? `20${br[3]}` : br[3];
+    return `${ano}-${mes}-${dia}`;
+  }
+  return null;
+}
+
+/**
+ * Tarefa 4: Leitura OCR inteligente de Termo de Adoção preenchido (PDF ou foto,
+ * impresso ou manuscrito) via Gemini 2.5 Flash com saída JSON estruturada.
+ */
+export async function extrairDadosTermoAdocao(
+  fileBase64: string,
+  mimeType: string
+): Promise<TermoAdocaoExtraido> {
+  const ai = createGeminiClient();
+  const model = process.env.GEMINI_TEXT_MODEL?.trim() || DEFAULT_TEXT_MODEL;
+
+  const prompt = [
+    "Você é um assistente administrativo da CMTU Londrina especializado em leitura de documentos (OCR), inclusive manuscritos em português do Brasil.",
+    "Analise cuidadosamente este Termo de Adoção / Termo de Responsabilidade de Adoção Animal (imagem ou PDF) e extraia os dados do ADOTANTE e da adoção.",
+    "REGRAS IMPORTANTES:",
+    "1. Leia com máxima atenção textos digitados e manuscritos (caneta).",
+    "2. NÃO invente dados. Se algum campo estiver em branco, cortado ou realmente ilegível, retorne string vazia ''.",
+    "3. Para data_adocao, converta para o formato YYYY-MM-DD (ex.: '2026-12-18'). Se só houver data por extenso (ex.: 'Londrina, 15 de dezembro de 2026'), converta para '2026-12-15'.",
+    "4. Para adotante_cpf, retorne os 11 dígitos (com ou sem pontuação).",
+    "5. Para adotante_telefone, inclua o DDD (se não estiver escrito no termo de Londrina, use 43 apenas se houver 8 ou 9 dígitos locais).",
+    "6. Separe rua/número/complemento em adotante_endereco, o bairro em adotante_bairro e a cidade/UF em adotante_cidade.",
+    "7. Em observacoes, inclua número do termo/protocolo (se houver), microchip, vacinas, castração ou anotações relevantes do documento.",
+  ].join("\n");
+
+  const response = await ai.models.generateContent({
+    model,
+    contents: [
+      {
+        inlineData: {
+          mimeType,
+          data: fileBase64,
+        },
+      },
+      prompt,
+    ],
+    config: {
+      temperature: 0.1,
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          data_adocao: {
+            type: Type.STRING,
+            description: "Data da adoção no formato YYYY-MM-DD, ou vazio.",
+          },
+          adotante_nome: {
+            type: Type.STRING,
+            description: "Nome completo do adotante, ou vazio.",
+          },
+          adotante_cpf: {
+            type: Type.STRING,
+            description: "CPF do adotante, ou vazio.",
+          },
+          adotante_rg: {
+            type: Type.STRING,
+            description: "RG do adotante, ou vazio.",
+          },
+          adotante_telefone: {
+            type: Type.STRING,
+            description: "Telefone ou WhatsApp do adotante com DDD, ou vazio.",
+          },
+          adotante_email: {
+            type: Type.STRING,
+            description: "E-mail do adotante, ou vazio.",
+          },
+          adotante_endereco: {
+            type: Type.STRING,
+            description: "Endereço (rua, número e complemento) do adotante, ou vazio.",
+          },
+          adotante_bairro: {
+            type: Type.STRING,
+            description: "Bairro do adotante, ou vazio.",
+          },
+          adotante_cidade: {
+            type: Type.STRING,
+            description: "Cidade e UF do adotante (ex.: Londrina - PR), ou vazio.",
+          },
+          local_adocao: {
+            type: Type.STRING,
+            description: "Local ou evento onde ocorreu a adoção (ex.: Feira Viva o Centro, Abrigo Municipal), ou vazio.",
+          },
+          observacoes: {
+            type: Type.STRING,
+            description: "Número do termo, microchip, vacinas, castração ou observações relevantes, ou vazio.",
+          },
+        },
+      },
+    },
+  });
+
+  const rawText = response.text?.trim();
+  if (!rawText) {
+    throw new Error("A IA não conseguiu extrair texto deste documento.");
+  }
+
+  const parsed = JSON.parse(rawText) as Record<string, unknown>;
+
+  return {
+    data_adocao: normalizarDataIso(parsed.data_adocao),
+    adotante_nome: limparCampoTexto(parsed.adotante_nome),
+    adotante_cpf: limparCampoTexto(parsed.adotante_cpf),
+    adotante_rg: limparCampoTexto(parsed.adotante_rg),
+    adotante_telefone: limparCampoTexto(parsed.adotante_telefone),
+    adotante_email: limparCampoTexto(parsed.adotante_email)?.toLowerCase() ?? null,
+    adotante_endereco: limparCampoTexto(parsed.adotante_endereco),
+    adotante_bairro: limparCampoTexto(parsed.adotante_bairro),
+    adotante_cidade: limparCampoTexto(parsed.adotante_cidade),
+    local_adocao: limparCampoTexto(parsed.local_adocao),
+    observacoes: limparCampoTexto(parsed.observacoes),
+  };
 }

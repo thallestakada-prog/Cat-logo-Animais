@@ -814,23 +814,44 @@ export function AdminPanel({
                             }}
                           >
                             {cao.adocao ? (
-                              <span
-                                style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: 6,
-                                  padding: "3px 10px",
-                                  borderRadius: 999,
-                                  background: "#e9f6ef",
-                                  color: "#14613d",
-                                  fontWeight: 600,
-                                }}
-                              >
-                                <HeartHandshake size={13} aria-hidden="true" />
-                                Adotado por {cao.adocao.adotante_nome} (CPF{" "}
-                                {formatarCpf(cao.adocao.adotante_cpf)}) •{" "}
-                                {formatarDataBr(cao.adocao.data_adocao)}
-                              </span>
+                              <>
+                                <span
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 6,
+                                    padding: "3px 10px",
+                                    borderRadius: 999,
+                                    background: "#e9f6ef",
+                                    color: "#14613d",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  <HeartHandshake size={13} aria-hidden="true" />
+                                  Adotado por {cao.adocao.adotante_nome} (CPF{" "}
+                                  {formatarCpf(cao.adocao.adotante_cpf)}) •{" "}
+                                  {formatarDataBr(cao.adocao.data_adocao)}
+                                </span>
+                                {cao.adocao.termo_url && (
+                                  <a
+                                    href={cao.adocao.termo_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 4,
+                                      fontSize: "0.78rem",
+                                      fontWeight: 700,
+                                      color: "#2b5a9e",
+                                      textDecoration: "underline",
+                                    }}
+                                  >
+                                    <ExternalLink size={12} />
+                                    Ver Termo
+                                  </a>
+                                )}
+                              </>
                             ) : (
                               <span
                                 style={{
@@ -988,16 +1009,17 @@ export function AdminPanel({
           cao={adoptingCao}
           locaisSugeridos={locaisSugeridos}
           onClose={() => setAdoptingCao(null)}
-          onSaved={(atualizado) => {
+          onSaved={(atualizado, mensagemCustom) => {
             setCaes((prev) =>
               prev.map((item) =>
                 item.id === atualizado.id ? atualizado : item
               )
             );
             notify(
-              adoptingCao.adocao
-                ? "Dados do adotante atualizados com sucesso!"
-                : "Adoção registrada e dados do adotante salvos!"
+              mensagemCustom ||
+                (adoptingCao.adocao
+                  ? "Dados do adotante atualizados com sucesso!"
+                  : "Adoção registrada e dados do adotante salvos!")
             );
           }}
         />
