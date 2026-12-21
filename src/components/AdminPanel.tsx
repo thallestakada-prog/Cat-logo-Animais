@@ -834,7 +834,7 @@ export function AdminPanel({
                                 </span>
                                 {cao.adocao.termo_url && (
                                   <a
-                                    href={cao.adocao.termo_url}
+                                    href={`/api/admin/adocoes/termo?url=${encodeURIComponent(cao.adocao.termo_url)}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     style={{

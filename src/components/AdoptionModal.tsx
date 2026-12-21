@@ -201,25 +201,41 @@ export function AdoptionModal({
         finalMime = prepared.mimeType;
       }
 
-      // Passo 1: tenta upload direto assinado para o Cloudinary (evita limite de 4,5 MB da Vercel!)
+      // Arquivos <= 3,8 MB vão direto para leitura em memória (mais rápido e evita HTTP 401 de PDFs no Cloudinary);
+      // arquivos maiores (3,8 MB a 10 MB) usam upload assinado direto no Cloudinary + download autenticado no servidor.
       let response: Response;
-      const signRes = await fetch("/api/admin/adocoes/assinar-upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mimeType: finalMime }),
-      });
-      const signData = await lerJsonSeguro<{
-        configured?: boolean;
-        uploadUrl?: string;
-        apiKey?: string;
-        timestamp?: string;
-        folder?: string;
-        publicId?: string;
-        signature?: string;
-        error?: string;
-      }>(signRes);
+      if (uploadBlob.size <= 3.8 * 1024 * 1024) {
+        const formData = new FormData();
+        formData.append("file", uploadBlob, finalFileName);
+        response = await fetch("/api/admin/adocoes/ler-termo", {
+          method: "POST",
+          body: formData,
+        });
+      } else {
+        const signRes = await fetch("/api/admin/adocoes/assinar-upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mimeType: finalMime }),
+        });
+        const signData = await lerJsonSeguro<{
+          configured?: boolean;
+          uploadUrl?: string;
+          apiKey?: string;
+          timestamp?: string;
+          folder?: string;
+          publicId?: string;
+          resourceType?: "image" | "raw";
+          signature?: string;
+          error?: string;
+        }>(signRes);
 
-      if (signRes.ok && signData.configured && signData.uploadUrl) {
+        if (!signRes.ok || !signData.configured || !signData.uploadUrl) {
+          throw new Error(
+            signData.error ||
+              "Arquivo acima de 3,8 MB requer Cloudinary configurado. Reduza o tamanho do arquivo e tente novamente."
+          );
+        }
+
         const cloudForm = new FormData();
         cloudForm.append("file", uploadBlob, finalFileName);
         cloudForm.append("api_key", signData.apiKey || "");
@@ -234,6 +250,7 @@ export function AdoptionModal({
         });
         const cloudJson = await lerJsonSeguro<{
           secure_url?: string;
+          public_id?: string;
           error?: { message?: string };
         }>(cloudRes);
 
@@ -244,27 +261,20 @@ export function AdoptionModal({
           );
         }
 
-        // Passo 2: envia apenas a URL leve para a API ler com Gemini
+        // Passo 2: envia apenas a URL + identificadores para a API baixar autenticado e ler com Gemini
         response = await fetch("/api/admin/adocoes/ler-termo", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             termo_url: cloudJson.secure_url,
+            publicId:
+              cloudJson.public_id ||
+              (signData.folder && signData.publicId
+                ? `${signData.folder}/${signData.publicId}`
+                : signData.publicId),
+            resourceType: signData.resourceType,
             mimeType: finalMime,
           }),
-        });
-      } else {
-        // Fallback se Cloudinary não estiver configurado
-        if (uploadBlob.size > 4 * 1024 * 1024) {
-          throw new Error(
-            "Arquivo acima de 4 MB sem Cloudinary configurado. Reduza o tamanho do arquivo e tente novamente."
-          );
-        }
-        const formData = new FormData();
-        formData.append("file", uploadBlob, finalFileName);
-        response = await fetch("/api/admin/adocoes/ler-termo", {
-          method: "POST",
-          body: formData,
         });
       }
 
@@ -602,7 +612,7 @@ export function AdoptionModal({
 
                 {termoUrl && (
                   <a
-                    href={termoUrl}
+                    href={`/api/admin/adocoes/termo?url=${encodeURIComponent(termoUrl)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{

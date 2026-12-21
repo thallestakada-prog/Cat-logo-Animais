@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import {
+  baixarArquivoTermoCloudinary,
   isCloudinaryConfigured,
   uploadTermoAdocaoCloudinary,
 } from "@/lib/cloudinary";
@@ -38,11 +39,12 @@ export async function POST(request: NextRequest) {
   try {
     const contentType = (request.headers.get("content-type") || "").toLowerCase();
 
-    // Caminho 1 (preferencial): JSON com termo_url já enviado direto ao Cloudinary
-    // Evita completamente o limite de 4,5 MB de payload da Vercel (funciona até 10 MB!)
+    // Caminho 1: JSON com termo_url já enviado direto ao Cloudinary (para arquivos > 3.8 MB até 10 MB)
     if (contentType.includes("application/json")) {
       const body = (await request.json().catch(() => null)) as {
         termo_url?: string;
+        publicId?: string;
+        resourceType?: "image" | "raw";
         mimeType?: string;
       } | null;
 
@@ -75,22 +77,18 @@ export async function POST(request: NextRequest) {
             )
           : termoUrl;
 
-      const fileRes = await fetch(urlParaLeitura, { cache: "no-store" });
-      if (!fileRes.ok) {
-        throw new Error(
-          `Não foi possível baixar o documento arquivado (HTTP ${fileRes.status}).`
-        );
-      }
+      const { buffer, contentType: downloadedType } =
+        await baixarArquivoTermoCloudinary({
+          url: urlParaLeitura,
+          publicId: body?.publicId,
+          resourceType: body?.resourceType,
+        });
 
-      const arrayBuffer = await fileRes.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
       if (buffer.byteLength === 0) {
         throw new Error("O arquivo enviado está vazio.");
       }
 
-      const detectedContentType = (
-        fileRes.headers.get("content-type") || mimeType
-      )
+      const detectedContentType = (downloadedType || mimeType)
         .split(";")[0]
         .trim()
         .toLowerCase();

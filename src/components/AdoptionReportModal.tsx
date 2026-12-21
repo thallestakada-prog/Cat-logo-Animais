@@ -638,7 +638,7 @@ export function AdoptionReportModal({
                           <div style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                             {a?.termo_url && (
                               <a
-                                href={a.termo_url}
+                                href={`/api/admin/adocoes/termo?url=${encodeURIComponent(a.termo_url)}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="btn btn-secondary btn-sm"
