@@ -68,12 +68,26 @@ export const SEXOS_VALIDOS: SexoCao[] = ["Macho", "Fêmea"];
 export const PORTES_VALIDOS: PorteCao[] = ["Pequeno", "Médio", "Grande"];
 export const STATUS_VALIDOS: StatusCao[] = ["disponivel", "adotado"];
 
+export const ADOCAO_HOSPITAL_NOME = "Adoção pelo Hospital";
+
 export const LOCAIS_SUGERIDOS_PADRAO = [
   "Abrigo Municipal",
+  "Hospital Veterinário",
   "Feira Viva o Centro",
   "Lar Temporário",
   "CMTU Londrina",
 ];
+
+export function isAdocaoHospital(
+  adocao: AdocaoRegistro | null | undefined
+): boolean {
+  if (!adocao) return false;
+  const nomeNorm = (adocao.adotante_nome || "").trim().toLowerCase();
+  const cpfDigits = (adocao.adotante_cpf || "").replace(/\D/g, "");
+  return (
+    nomeNorm === ADOCAO_HOSPITAL_NOME.toLowerCase() && cpfDigits.length === 0
+  );
+}
 
 export function obterEspecie(
   especie: string | null | undefined

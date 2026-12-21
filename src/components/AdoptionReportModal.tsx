@@ -13,6 +13,7 @@ import {
   formatarCpf,
   formatarDataBr,
   formatarTelefone,
+  isAdocaoHospital,
   obterEspecie,
   obterNomeExibicao,
   type Cao,
@@ -226,6 +227,7 @@ export function AdoptionReportModal({
     const linhasHtml = filtrados
       .map((cao, idx) => {
         const a = cao.adocao;
+        const hospital = isAdocaoHospital(a);
         const { texto: nomeAnimal } = obterNomeExibicao(cao.nome);
         return `
           <tr>
@@ -234,16 +236,18 @@ export function AdoptionReportModal({
             <td><strong>${escaparHtml(nomeAnimal)}</strong><br/><span class="muted">${escaparHtml(obterEspecie(cao.especie))} • ${escaparHtml(cao.sexo)} • ${escaparHtml(cao.porte)}</span></td>
             <td>${
               a
-                ? `<strong>${escaparHtml(a.adotante_nome)}</strong><br/><span class="muted">CPF: ${escaparHtml(formatarCpf(a.adotante_cpf))}${a.adotante_rg ? ` • RG: ${escaparHtml(a.adotante_rg)}` : ""}</span>`
+                ? hospital
+                  ? `<strong>${escaparHtml(a.adotante_nome)}</strong><br/><span class="muted">Sem dados do adotante</span>`
+                  : `<strong>${escaparHtml(a.adotante_nome)}</strong><br/><span class="muted">CPF: ${escaparHtml(formatarCpf(a.adotante_cpf))}${a.adotante_rg ? ` • RG: ${escaparHtml(a.adotante_rg)}` : ""}</span>`
                 : `<span class="pending">Dados não preenchidos</span>`
             }</td>
             <td>${
-              a
+              a && !hospital
                 ? `${escaparHtml(formatarTelefone(a.adotante_telefone))}${a.adotante_email ? `<br/><span class="muted">${escaparHtml(a.adotante_email)}</span>` : ""}`
                 : "—"
             }</td>
             <td>${
-              a
+              a && !hospital
                 ? `${escaparHtml(a.adotante_endereco)}${a.adotante_bairro ? ` — ${escaparHtml(a.adotante_bairro)}` : ""}<br/><span class="muted">${escaparHtml(a.adotante_cidade)}</span>`
                 : "—"
             }</td>
@@ -582,13 +586,35 @@ export function AdoptionReportModal({
                         </td>
                         <td style={{ padding: "10px 12px" }}>
                           {a ? (
-                            <>
-                              <strong>{a.adotante_nome}</strong>
-                              <div style={{ fontSize: 11.5, color: "#5b6278", fontVariantNumeric: "tabular-nums" }}>
-                                CPF: {formatarCpf(a.adotante_cpf)}
-                                {a.adotante_rg ? ` • RG: ${a.adotante_rg}` : ""}
-                              </div>
-                            </>
+                            isAdocaoHospital(a) ? (
+                              <>
+                                <span
+                                  style={{
+                                    display: "inline-block",
+                                    padding: "2px 8px",
+                                    borderRadius: 999,
+                                    background: "#eff6ff",
+                                    color: "#1e40af",
+                                    border: "1px solid #bfdbfe",
+                                    fontSize: 11.5,
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {a.adotante_nome}
+                                </span>
+                                <div style={{ fontSize: 11.5, color: "#5b6278", marginTop: 2 }}>
+                                  Sem dados do adotante
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <strong>{a.adotante_nome}</strong>
+                                <div style={{ fontSize: 11.5, color: "#5b6278", fontVariantNumeric: "tabular-nums" }}>
+                                  CPF: {formatarCpf(a.adotante_cpf)}
+                                  {a.adotante_rg ? ` • RG: ${a.adotante_rg}` : ""}
+                                </div>
+                              </>
+                            )
                           ) : (
                             <span
                               style={{
@@ -606,7 +632,7 @@ export function AdoptionReportModal({
                           )}
                         </td>
                         <td style={{ padding: "10px 12px", fontVariantNumeric: "tabular-nums" }}>
-                          {a ? (
+                          {a && !isAdocaoHospital(a) ? (
                             <>
                               <div>{formatarTelefone(a.adotante_telefone)}</div>
                               {a.adotante_email && (
@@ -620,7 +646,7 @@ export function AdoptionReportModal({
                           )}
                         </td>
                         <td style={{ padding: "10px 12px" }}>
-                          {a ? (
+                          {a && !isAdocaoHospital(a) ? (
                             <>
                               <div>
                                 {a.adotante_endereco}
@@ -631,7 +657,9 @@ export function AdoptionReportModal({
                               </div>
                             </>
                           ) : (
-                            <span style={{ color: "#5b6278" }}>{cao.localizacao}</span>
+                            <span style={{ color: "#5b6278" }}>
+                              {a?.local_adocao || cao.localizacao}
+                            </span>
                           )}
                         </td>
                         <td style={{ padding: "10px 12px", textAlign: "right", whiteSpace: "nowrap" }}>

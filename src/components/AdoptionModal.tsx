@@ -3,18 +3,22 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   AlertCircle,
+  Building2,
   CheckCircle2,
   ExternalLink,
   FileUp,
   HeartHandshake,
   Loader2,
   Sparkles,
+  UserCheck,
   X,
 } from "lucide-react";
 import { prepareImageForUpload } from "@/lib/image-client";
 import {
+  ADOCAO_HOSPITAL_NOME,
   formatarCpf,
   formatarTelefone,
+  isAdocaoHospital,
   obterEspecie,
   obterNomeExibicao,
   somenteDigitos,
@@ -54,14 +58,16 @@ export function AdoptionModal({
   onSaved,
 }: AdoptionModalProps) {
   const existente = cao.adocao ?? null;
+  const existenteHospital = isAdocaoHospital(existente);
   const { texto: nomeAnimal } = obterNomeExibicao(cao.nome);
   const especie = obterEspecie(cao.especie);
 
+  const [adocaoHospital, setAdocaoHospital] = useState(existenteHospital);
   const [dataAdocao, setDataAdocao] = useState(
     existente?.data_adocao?.slice(0, 10) || hojeIso()
   );
   const [adotanteNome, setAdotanteNome] = useState(
-    existente?.adotante_nome ?? ""
+    existenteHospital ? "" : (existente?.adotante_nome ?? "")
   );
   const [adotanteCpf, setAdotanteCpf] = useState(
     existente?.adotante_cpf ? formatarCpf(existente.adotante_cpf) : ""
@@ -118,6 +124,7 @@ export function AdoptionModal({
   }, [ocupado, onClose]);
 
   async function salvarNoBanco(dados: {
+    adocao_hospital?: boolean;
     data_adocao: string;
     adotante_nome: string;
     adotante_cpf: string;
@@ -384,45 +391,57 @@ export function AdoptionModal({
     event.preventDefault();
     setError(null);
 
-    if (adotanteNome.trim().length < 3) {
-      setError("Informe o nome completo do adotante.");
-      return;
-    }
-    if (!validarCpf(adotanteCpf)) {
-      setError("CPF inválido. Verifique os 11 dígitos informados.");
-      return;
-    }
-    if (somenteDigitos(adotanteTelefone).length < 10) {
-      setError("Informe um telefone ou WhatsApp válido com DDD.");
-      return;
-    }
-    if (adotanteEndereco.trim().length < 4) {
-      setError("Informe o endereço (rua e número) do adotante.");
-      return;
+    if (!adocaoHospital) {
+      if (adotanteNome.trim().length < 3) {
+        setError("Informe o nome completo do adotante.");
+        return;
+      }
+      if (!validarCpf(adotanteCpf)) {
+        setError("CPF inválido. Verifique os 11 dígitos informados.");
+        return;
+      }
+      if (somenteDigitos(adotanteTelefone).length < 10) {
+        setError("Informe um telefone ou WhatsApp válido com DDD.");
+        return;
+      }
+      if (adotanteEndereco.trim().length < 4) {
+        setError("Informe o endereço (rua e número) do adotante.");
+        return;
+      }
     }
 
     setSaving(true);
     try {
       const caoAtualizado = await salvarNoBanco({
+        adocao_hospital: adocaoHospital,
         data_adocao: dataAdocao,
-        adotante_nome: adotanteNome.trim(),
-        adotante_cpf: somenteDigitos(adotanteCpf),
-        adotante_rg: adotanteRg.trim() || null,
-        adotante_telefone: adotanteTelefone.trim(),
-        adotante_email: adotanteEmail.trim() || null,
-        adotante_endereco: adotanteEndereco.trim(),
-        adotante_bairro: adotanteBairro.trim() || null,
+        adotante_nome: adocaoHospital
+          ? ADOCAO_HOSPITAL_NOME
+          : adotanteNome.trim(),
+        adotante_cpf: adocaoHospital ? "" : somenteDigitos(adotanteCpf),
+        adotante_rg: adocaoHospital ? null : adotanteRg.trim() || null,
+        adotante_telefone: adocaoHospital ? "" : adotanteTelefone.trim(),
+        adotante_email: adocaoHospital ? null : adotanteEmail.trim() || null,
+        adotante_endereco: adocaoHospital ? "" : adotanteEndereco.trim(),
+        adotante_bairro: adocaoHospital ? null : adotanteBairro.trim() || null,
         adotante_cidade: adotanteCidade.trim() || "Londrina - PR",
-        local_adocao: localAdocao.trim() || null,
+        local_adocao:
+          localAdocao.trim() ||
+          (adocaoHospital ? "Hospital Veterinário" : null),
         observacoes: observacoes.trim() || null,
         termo_url: termoUrl,
       });
 
-      onSaved(caoAtualizado);
+      onSaved(
+        caoAtualizado,
+        adocaoHospital
+          ? `${nomeAnimal} marcado como adotado (${ADOCAO_HOSPITAL_NOME}).`
+          : undefined
+      );
       onClose();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Erro ao salvar dados do adotante."
+        err instanceof Error ? err.message : "Erro ao salvar dados da adoção."
       );
     } finally {
       setSaving(false);
@@ -501,7 +520,125 @@ export function AdoptionModal({
               </div>
             </div>
 
-            {/* Upload do Termo de Adoção com Leitura e Cadastro Automático (IA) */}
+            {/* Seletor de Tipo de Registro: Com dados do adotante vs Adoção pelo Hospital */}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: 10,
+                marginBottom: 16,
+              }}
+            >
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => {
+                  setAdocaoHospital(false);
+                  setError(null);
+                }}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: "11px 14px",
+                  borderRadius: 12,
+                  border: !adocaoHospital
+                    ? "2px solid #1b7a4e"
+                    : "1px solid #cbd5e1",
+                  background: !adocaoHospital ? "#ecfdf5" : "#ffffff",
+                  color: !adocaoHospital ? "#065f46" : "#334155",
+                  textAlign: "left",
+                  cursor: "pointer",
+                  fontWeight: 700,
+                  fontSize: 13,
+                }}
+              >
+                <UserCheck size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
+                <div>
+                  <div>Com dados do adotante</div>
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 500,
+                      opacity: 0.85,
+                      marginTop: 1,
+                    }}
+                  >
+                    Preencher formulário ou importar Termo
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => {
+                  setAdocaoHospital(true);
+                  setError(null);
+                  setStatusLeitura(null);
+                  if (!localAdocao.trim() || localAdocao.trim() === cao.localizacao) {
+                    setLocalAdocao("Hospital Veterinário");
+                  }
+                }}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: "11px 14px",
+                  borderRadius: 12,
+                  border: adocaoHospital
+                    ? "2px solid #2b5a9e"
+                    : "1px solid #cbd5e1",
+                  background: adocaoHospital ? "#eff6ff" : "#ffffff",
+                  color: adocaoHospital ? "#1e3a8a" : "#334155",
+                  textAlign: "left",
+                  cursor: "pointer",
+                  fontWeight: 700,
+                  fontSize: 13,
+                }}
+              >
+                <Building2 size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
+                <div>
+                  <div>Adoção pelo Hospital</div>
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 500,
+                      opacity: 0.85,
+                      marginTop: 1,
+                    }}
+                  >
+                    Sem dados do adotante (registro rápido)
+                  </div>
+                </div>
+              </button>
+            </div>
+
+            {adocaoHospital ? (
+              <div
+                style={{
+                  padding: "13px 15px",
+                  borderRadius: 12,
+                  background: "#eff6ff",
+                  border: "1px solid #bfdbfe",
+                  color: "#1e3a8a",
+                  fontSize: 13,
+                  lineHeight: 1.45,
+                  marginBottom: 16,
+                  display: "flex",
+                  alignItems: "flex-start",
+                  gap: 10,
+                }}
+              >
+                <Building2 size={18} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+                <div>
+                  <strong>Adoção realizada pelo Hospital:</strong> o animal será
+                  marcado como adotado sem exigir CPF, telefone ou endereço do
+                  adotante. Se receber os dados depois, basta editar e mudar para{" "}
+                  <em>Com dados do adotante</em>.
+                </div>
+              </div>
+            ) : (
             <div
               style={{
                 padding: "14px 16px",
@@ -631,6 +768,7 @@ export function AdoptionModal({
                 )}
               </div>
             </div>
+            )}
 
             {statusLeitura && (
               <div
@@ -671,6 +809,8 @@ export function AdoptionModal({
             )}
 
             <div className="form-grid">
+              {!adocaoHospital && (
+                <>
               <div className="form-field full-width">
                 <label htmlFor="adotante-nome" className="form-label">
                   Nome Completo do Adotante *
@@ -789,6 +929,8 @@ export function AdoptionModal({
                   onChange={(e) => setAdotanteCidade(e.target.value)}
                 />
               </div>
+                </>
+              )}
 
               <div className="form-field">
                 <label htmlFor="adocao-data" className="form-label">
@@ -880,9 +1022,13 @@ export function AdoptionModal({
               ) : (
                 <>
                   <CheckCircle2 size={16} />
-                  {existente
-                    ? "Salvar Dados do Adotante"
-                    : "Confirmar Adoção e Salvar"}
+                  {adocaoHospital
+                    ? existente
+                      ? "Salvar como Adoção pelo Hospital"
+                      : "Confirmar Adoção pelo Hospital"
+                    : existente
+                      ? "Salvar Dados do Adotante"
+                      : "Confirmar Adoção e Salvar"}
                 </>
               )}
             </button>

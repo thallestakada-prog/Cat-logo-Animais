@@ -34,6 +34,7 @@ import {
   formatarCpf,
   formatarDataBr,
   formatarPeso,
+  isAdocaoHospital,
   LOCAIS_SUGERIDOS_PADRAO,
   obterEspecie,
   obterNomeExibicao,
@@ -828,9 +829,18 @@ export function AdminPanel({
                                   }}
                                 >
                                   <HeartHandshake size={13} aria-hidden="true" />
-                                  Adotado por {cao.adocao.adotante_nome} (CPF{" "}
-                                  {formatarCpf(cao.adocao.adotante_cpf)}) •{" "}
-                                  {formatarDataBr(cao.adocao.data_adocao)}
+                                  {isAdocaoHospital(cao.adocao) ? (
+                                    <>
+                                      Adoção pelo Hospital •{" "}
+                                      {formatarDataBr(cao.adocao.data_adocao)}
+                                    </>
+                                  ) : (
+                                    <>
+                                      Adotado por {cao.adocao.adotante_nome} (CPF{" "}
+                                      {formatarCpf(cao.adocao.adotante_cpf)}) •{" "}
+                                      {formatarDataBr(cao.adocao.data_adocao)}
+                                    </>
+                                  )}
                                 </span>
                                 {cao.adocao.termo_url && (
                                   <a

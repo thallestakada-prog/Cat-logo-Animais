@@ -8,6 +8,7 @@ import {
   TABLE_CAES,
 } from "@/lib/supabase";
 import {
+  ADOCAO_HOSPITAL_NOME,
   obterEspecie,
   somenteDigitos,
   validarCpf,
@@ -18,6 +19,7 @@ export const dynamic = "force-dynamic";
 
 interface SaveAdocaoBody {
   cao_id?: string;
+  adocao_hospital?: boolean;
   data_adocao?: string;
   adotante_nome?: string;
   adotante_cpf?: string;
@@ -98,17 +100,32 @@ export async function POST(request: NextRequest) {
     }
 
     const caoId = (body.cao_id || "").trim();
+    const adocaoHospital = Boolean(body.adocao_hospital);
     const dataAdocao =
       (body.data_adocao || "").trim() || new Date().toISOString().slice(0, 10);
-    const adotanteNome = (body.adotante_nome || "").trim();
-    const cpfDigits = somenteDigitos(body.adotante_cpf || "");
-    const adotanteRg = (body.adotante_rg || "").trim() || null;
-    const adotanteTelefone = (body.adotante_telefone || "").trim();
-    const adotanteEmail = (body.adotante_email || "").trim().toLowerCase() || null;
-    const adotanteEndereco = (body.adotante_endereco || "").trim();
-    const adotanteBairro = (body.adotante_bairro || "").trim() || null;
+    const adotanteNome = adocaoHospital
+      ? ADOCAO_HOSPITAL_NOME
+      : (body.adotante_nome || "").trim();
+    const cpfDigits = adocaoHospital ? "" : somenteDigitos(body.adotante_cpf || "");
+    const adotanteRg = adocaoHospital
+      ? null
+      : (body.adotante_rg || "").trim() || null;
+    const adotanteTelefone = adocaoHospital
+      ? ""
+      : (body.adotante_telefone || "").trim();
+    const adotanteEmail = adocaoHospital
+      ? null
+      : (body.adotante_email || "").trim().toLowerCase() || null;
+    const adotanteEndereco = adocaoHospital
+      ? ""
+      : (body.adotante_endereco || "").trim();
+    const adotanteBairro = adocaoHospital
+      ? null
+      : (body.adotante_bairro || "").trim() || null;
     const adotanteCidade = (body.adotante_cidade || "").trim() || "Londrina - PR";
-    const localAdocao = (body.local_adocao || "").trim() || null;
+    const localAdocao =
+      (body.local_adocao || "").trim() ||
+      (adocaoHospital ? "Hospital Veterinário" : null);
     const observacoes = (body.observacoes || "").trim() || null;
     const termoUrl = (body.termo_url || "").trim() || null;
 
@@ -118,29 +135,32 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    if (adotanteNome.length < 3) {
-      return NextResponse.json(
-        { error: "Informe o nome completo do adotante (mínimo 3 caracteres)." },
-        { status: 400 }
-      );
-    }
-    if (!validarCpf(cpfDigits)) {
-      return NextResponse.json(
-        { error: "CPF do adotante inválido. Verifique os 11 dígitos." },
-        { status: 400 }
-      );
-    }
-    if (somenteDigitos(adotanteTelefone).length < 10) {
-      return NextResponse.json(
-        { error: "Informe um telefone / WhatsApp válido com DDD." },
-        { status: 400 }
-      );
-    }
-    if (adotanteEndereco.length < 4) {
-      return NextResponse.json(
-        { error: "Informe o endereço completo do adotante." },
-        { status: 400 }
-      );
+
+    if (!adocaoHospital) {
+      if (adotanteNome.length < 3) {
+        return NextResponse.json(
+          { error: "Informe o nome completo do adotante (mínimo 3 caracteres)." },
+          { status: 400 }
+        );
+      }
+      if (!validarCpf(cpfDigits)) {
+        return NextResponse.json(
+          { error: "CPF do adotante inválido. Verifique os 11 dígitos." },
+          { status: 400 }
+        );
+      }
+      if (somenteDigitos(adotanteTelefone).length < 10) {
+        return NextResponse.json(
+          { error: "Informe um telefone / WhatsApp válido com DDD." },
+          { status: 400 }
+        );
+      }
+      if (adotanteEndereco.length < 4) {
+        return NextResponse.json(
+          { error: "Informe o endereço completo do adotante." },
+          { status: 400 }
+        );
+      }
     }
 
     const supabase = createSupabaseAdminClient();
