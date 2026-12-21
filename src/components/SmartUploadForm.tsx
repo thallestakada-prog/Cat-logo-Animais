@@ -9,9 +9,7 @@ import {
 } from "react";
 import {
   AlertCircle,
-  Cat,
   CheckCircle2,
-  Dog,
   ImagePlus,
   Loader2,
   RefreshCw,
@@ -21,6 +19,7 @@ import {
   UploadCloud,
   Wand2,
 } from "lucide-react";
+import { EspecieIcon } from "@/components/EspecieIcon";
 import {
   prepareImageForUpload,
   type PreparedImagePayload,
@@ -349,7 +348,7 @@ export function SmartUploadForm({
       <div className="panel-header">
         <div>
           <h2 id="cadastro-inteligente-title" className="panel-title">
-            Cadastro Inteligente com IA (Cães e Gatos)
+            Cadastro Inteligente com IA (Cães, Gatos e Equinos)
           </h2>
           <p className="panel-subtitle">
             Envie a foto do cachorro ou gato para gerar o retrato em estúdio
@@ -590,11 +589,7 @@ export function SmartUploadForm({
                   onClick={() => handleEspecieChange(item)}
                   id={`cad-especie-${item.toLowerCase()}`}
                 >
-                  {item === "Gato" ? (
-                    <Cat size={16} aria-hidden="true" />
-                  ) : (
-                    <Dog size={16} aria-hidden="true" />
-                  )}
+                  <EspecieIcon especie={item} size={16} />
                   {item}
                 </button>
               ))}
@@ -663,9 +658,15 @@ export function SmartUploadForm({
               type="number"
               step="0.1"
               min="0.2"
-              max="120"
+              max="1500"
               className="form-input"
-              placeholder={especie === "Gato" ? "Ex: 3.8" : "Ex: 12.5"}
+              placeholder={
+                especie === "Equino"
+                  ? "Ex: 380"
+                  : especie === "Gato"
+                    ? "Ex: 3.8"
+                    : "Ex: 12.5"
+              }
               value={peso}
               onChange={(e) => handlePesoChange(e.target.value)}
               required

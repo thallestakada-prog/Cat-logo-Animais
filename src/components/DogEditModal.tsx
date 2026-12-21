@@ -4,13 +4,12 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   AlertCircle,
   Camera,
-  Cat,
-  Dog,
   Loader2,
   Save,
   Sparkles,
   X,
 } from "lucide-react";
+import { EspecieIcon } from "@/components/EspecieIcon";
 import {
   prepareImageForUpload,
   type PreparedImagePayload,
@@ -330,11 +329,7 @@ export function DogEditModal({
                       }}
                       onClick={() => handleEspecieChange(item)}
                     >
-                      {item === "Gato" ? (
-                        <Cat size={15} aria-hidden="true" />
-                      ) : (
-                        <Dog size={15} aria-hidden="true" />
-                      )}
+                      <EspecieIcon especie={item} size={15} />
                       {item}
                     </button>
                   ))}
@@ -422,7 +417,7 @@ export function DogEditModal({
                   type="number"
                   step="0.1"
                   min="0.2"
-                  max="120"
+                  max="1500"
                   className="form-input"
                   value={peso}
                   onChange={(e) => handlePesoChange(e.target.value)}

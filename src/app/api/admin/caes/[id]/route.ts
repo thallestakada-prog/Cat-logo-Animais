@@ -86,7 +86,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (body.especie !== undefined) {
       if (!ESPECIES_VALIDAS.includes(body.especie as EspecieAnimal)) {
         return NextResponse.json(
-          { error: "Espécie inválida. Use Cachorro ou Gato." },
+          { error: "Espécie inválida. Use Cachorro, Gato ou Equino." },
           { status: 400 }
         );
       }
@@ -117,7 +117,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     if (body.peso_aproximado !== undefined) {
       const peso = Number(body.peso_aproximado);
-      if (!Number.isFinite(peso) || peso <= 0 || peso > 150) {
+      if (!Number.isFinite(peso) || peso <= 0 || peso > 1500) {
         return NextResponse.json(
           { error: "Peso aproximado inválido." },
           { status: 400 }

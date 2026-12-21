@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { CmtuBrand } from "@/components/CmtuBrand";
 import { DogCard } from "@/components/DogCard";
+import { EspecieIcon } from "@/components/EspecieIcon";
 import { StoryModal } from "@/components/StoryModal";
 import {
   obterEspecie,
@@ -150,6 +151,9 @@ export function ShowcaseClient({
     if (filtroEspecie === "Gato") {
       return qtd === 1 ? "gato encontrado" : "gatos encontrados";
     }
+    if (filtroEspecie === "Equino") {
+      return qtd === 1 ? "equino encontrado" : "equinos encontrados";
+    }
     return qtd === 1 ? "animal encontrado" : "animais encontrados";
   }
 
@@ -197,7 +201,7 @@ export function ShowcaseClient({
           <div className="header-top">
             <CmtuBrand
               subtitle="Bem-Estar Animal • CMTU Londrina"
-              title="Vitrine de Adoção de Cães e Gatos"
+              title="Vitrine de Adoção de Cães, Gatos e Equinos"
             />
 
             <div className="header-actions">
@@ -288,6 +292,22 @@ export function ShowcaseClient({
                   >
                     <Cat size={14} aria-hidden="true" />
                     Gatos
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filtroEspecie === "Equino" ? "is-active" : ""
+                    }`}
+                    onClick={() => setFiltroEspecie("Equino")}
+                    id="filter-especie-equino"
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                    }}
+                  >
+                    <EspecieIcon especie="Equino" size={14} />
+                    Equinos
                   </button>
                 </div>
 
@@ -523,8 +543,8 @@ export function ShowcaseClient({
                 CMTU Londrina — Companhia Municipal de Trânsito e Urbanização
               </span>
               <span className="footer-org-sub">
-                Iniciativa de Bem-Estar Animal e Adoção Responsável de Cães e
-                Gatos
+                Iniciativa de Bem-Estar Animal e Adoção Responsável de Cães,
+                Gatos e Equinos
               </span>
             </div>
           </div>

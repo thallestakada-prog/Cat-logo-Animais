@@ -5,12 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
-  Cat,
   Check,
   CheckCircle2,
   Clock,
   CloudUpload,
-  Dog,
   ExternalLink,
   FileText,
   HeartHandshake,
@@ -29,6 +27,7 @@ import { AdoptionModal } from "@/components/AdoptionModal";
 import { AdoptionReportModal } from "@/components/AdoptionReportModal";
 import { CmtuBrand } from "@/components/CmtuBrand";
 import { DogEditModal } from "@/components/DogEditModal";
+import { EspecieIcon } from "@/components/EspecieIcon";
 import { SmartUploadForm } from "@/components/SmartUploadForm";
 import {
   formatarCpf,
@@ -221,13 +220,23 @@ export function AdminPanel({
     let adotados = 0;
     let cachorros = 0;
     let gatos = 0;
+    let equinos = 0;
     for (const cao of caes) {
       if (cao.status === "adotado") adotados += 1;
       else disponiveis += 1;
-      if (obterEspecie(cao.especie) === "Gato") gatos += 1;
+      const esp = obterEspecie(cao.especie);
+      if (esp === "Gato") gatos += 1;
+      else if (esp === "Equino") equinos += 1;
       else cachorros += 1;
     }
-    return { total: caes.length, disponiveis, adotados, cachorros, gatos };
+    return {
+      total: caes.length,
+      disponiveis,
+      adotados,
+      cachorros,
+      gatos,
+      equinos,
+    };
   }, [caes]);
 
   const caesAdotados = useMemo(
@@ -382,7 +391,7 @@ export function AdminPanel({
             Companhia Municipal de Trânsito e Urbanização • Londrina – PR
           </span>
           <span className="cmtu-topbar-tag">
-            Painel Administrativo • Adoção de Cães e Gatos
+            Painel Administrativo • Adoção de Cães, Gatos e Equinos
           </span>
         </div>
       </div>
@@ -630,6 +639,15 @@ export function AdminPanel({
                   >
                     Gatos ({contadores.gatos})
                   </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filtroEspecie === "Equino" ? "is-active" : ""
+                    }`}
+                    onClick={() => setFiltroEspecie("Equino")}
+                  >
+                    Equinos ({contadores.equinos})
+                  </button>
                 </div>
 
                 <div
@@ -672,7 +690,7 @@ export function AdminPanel({
               <div className="empty-state" style={{ margin: "12px auto" }}>
                 <p style={{ marginBottom: 0 }}>
                   {caes.length === 0
-                    ? "Nenhum animal cadastrado ainda. Utilize o formulário acima para publicar o primeiro cachorro ou gato."
+                    ? "Nenhum animal cadastrado ainda. Utilize o formulário acima para publicar o primeiro animal."
                     : "Nenhum registro corresponde ao filtro atual."}
                 </p>
               </div>
@@ -683,7 +701,6 @@ export function AdminPanel({
                     cao.nome
                   );
                   const especie = obterEspecie(cao.especie);
-                  const isGato = especie === "Gato";
                   const isBusy = busyId === cao.id;
                   const isEditingLocation = quickLocationId === cao.id;
                   const isConfirmingDelete = confirmDeleteId === cao.id;
@@ -706,11 +723,7 @@ export function AdminPanel({
                             {nomeExibicao}
                           </h3>
                           <span className="inline-badge adotado">
-                            {isGato ? (
-                              <Cat size={12} aria-hidden="true" />
-                            ) : (
-                              <Dog size={12} aria-hidden="true" />
-                            )}
+                            <EspecieIcon especie={especie} size={12} />
                             {especie}
                           </span>
                           <span className={`inline-badge ${cao.status}`}>

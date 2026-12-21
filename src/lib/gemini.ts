@@ -35,12 +35,12 @@ export async function tratarFotoStudio(
   const model = process.env.GEMINI_IMAGE_MODEL?.trim() || DEFAULT_IMAGE_MODEL;
 
   const prompt = [
-    "Você é um fotógrafo especializado em retratos de adoção de cães e gatos.",
-    "Edite esta fotografia colocando o animal (cão ou gato) em um cenário de estúdio fotográfico minimalista, limpo, claro, acolhedor e neutro (fundo infinito off-white/bege muito claro e suave, iluminação natural difusa de estúdio, sombra suave e realista no chão sob as patas).",
+    "Você é um fotógrafo especializado em retratos de adoção de cães, gatos e equinos (cavalos, éguas e potros).",
+    "Edite esta fotografia colocando o animal em um cenário fotográfico limpo, claro, acolhedor e harmonioso (para cães e gatos, estúdio minimalista com fundo infinito off-white/bege claro e iluminação difusa; para equinos, ambiente externo limpo, amplo e bem iluminado com gramado suave e fundo neutro desfocado).",
     "REGRAS INEGOCIÁVEIS DE FIDELIDADE:",
-    "1. Preserve RIGOROSAMENTE a identidade exata do animal: mesma espécie, anatomia, proporções corporais, postura natural, formato das orelhas, focinho, bigodes, olhos, expressão facial, textura da pelagem, cores e todas as manchas ou marcas individuais.",
+    "1. Preserve RIGOROSAMENTE a identidade exata do animal: mesma espécie, anatomia, proporções corporais, postura natural, formato das orelhas, focinho, crina/bigodes, olhos, expressão facial, textura da pelagem, cores e todas as manchas ou marcas individuais.",
     "2. NÃO altere a espécie ou raça, NÃO mude as cores da pelagem, NÃO idealize nem substitua o animal por outro.",
-    "3. Remova completamente o fundo original bagunçado, grades, coleiras rasgadas, mãos humanas ou objetos distrativos ao redor.",
+    "3. Remova completamente o fundo original bagunçado, grades, coleiras/cabrestos rasgados, mãos humanas ou objetos distrativos ao redor.",
     "4. Enquadre o animal de forma centralizada e harmoniosa em composição quadrada (1:1), nítida, fotorealista e com aparência editorial natural.",
   ].join("\n");
 
@@ -96,7 +96,7 @@ interface BiometriaResponse {
 
 /**
  * Tarefa 2: Análise Biométrica Visual via Gemini com saída JSON estruturada.
- * Identifica a espécie (Cachorro ou Gato), estima o peso aproximado em kg e sugere o porte.
+ * Identifica a espécie (Cachorro, Gato ou Equino), estima o peso aproximado em kg e sugere o porte.
  */
 export async function analisarBiometria(
   imageBase64: string,
@@ -106,11 +106,11 @@ export async function analisarBiometria(
   const model = process.env.GEMINI_TEXT_MODEL?.trim() || DEFAULT_TEXT_MODEL;
 
   const prompt = [
-    "Analise cuidadosamente o animal nesta imagem para uma ficha de adoção de cães e gatos.",
-    "1. Identifique a espécie exata entre 'Cachorro' ou 'Gato'.",
-    "2. Observe estrutura óssea, comprimento das patas, profundidade do tórax, proporção da cabeça e referências visuais de escala.",
+    "Analise cuidadosamente o animal nesta imagem para uma ficha de adoção de cães, gatos e equinos.",
+    "1. Identifique a espécie exata entre 'Cachorro', 'Gato' ou 'Equino' (cavalos, éguas, potros, pôneis, muares).",
+    "2. Observe estrutura óssea, comprimento das patas/membros, profundidade do tórax, proporção da cabeça e referências visuais de escala.",
     "3. Estime o peso aproximado atual do animal em quilogramas (peso_aproximado, número decimal positivo com 1 casa decimal no máximo).",
-    "4. Classifique o porte entre exatamente uma das opções: 'Pequeno', 'Médio' ou 'Grande' (para cães: até ~10 kg Pequeno, 10–25 kg Médio, >25 kg Grande; para gatos: até ~4 kg Pequeno, 4–6.5 kg Médio, >6.5 kg Grande).",
+    "4. Classifique o porte entre exatamente uma das opções: 'Pequeno', 'Médio' ou 'Grande' (para cães: até ~10 kg Pequeno, 10–25 kg Médio, >25 kg Grande; para gatos: até ~4 kg Pequeno, 4–6.5 kg Médio, >6.5 kg Grande; para equinos: pôneis/potros até ~250 kg Pequeno, 250–420 kg Médio, >420 kg Grande).",
     "5. Forneça uma justificativa breve em português (máximo 1 frase curta).",
   ].join("\n");
 
@@ -133,8 +133,8 @@ export async function analisarBiometria(
         properties: {
           especie: {
             type: Type.STRING,
-            enum: ["Cachorro", "Gato"],
-            description: "Espécie do animal: Cachorro ou Gato.",
+            enum: ["Cachorro", "Gato", "Equino"],
+            description: "Espécie do animal: Cachorro, Gato ou Equino.",
           },
           peso_aproximado: {
             type: Type.NUMBER,
@@ -173,9 +173,11 @@ export async function analisarBiometria(
       : "Cachorro";
 
   const pesoBruto = Number(parsed.peso_aproximado);
-  const pesoPadrao = especieValida === "Gato" ? 4 : 12;
+  const pesoPadrao =
+    especieValida === "Equino" ? 380 : especieValida === "Gato" ? 4 : 12;
+  const pesoMaximo = especieValida === "Equino" ? 1200 : 120;
   const pesoValido =
-    Number.isFinite(pesoBruto) && pesoBruto > 0 && pesoBruto < 120
+    Number.isFinite(pesoBruto) && pesoBruto > 0 && pesoBruto < pesoMaximo
       ? Math.round(pesoBruto * 10) / 10
       : pesoPadrao;
 
@@ -272,7 +274,7 @@ export async function refinarHistoriaComIA(params: {
     .join(" | ");
 
   const prompt = [
-    "Você escreve descrições sensíveis, verdadeiras e acolhedoras para uma vitrine de adoção responsável de cães e gatos no Brasil.",
+    "Você escreve descrições sensíveis, verdadeiras e acolhedoras para uma vitrine de adoção responsável de cães, gatos e equinos no Brasil.",
     "Reescreva as anotações abaixo em português do Brasil natural, fluido e carinhoso (2 parágrafos curtos, entre 55 e 110 palavras no total).",
     "Regras:",
     "- Use APENAS as informações fornecidas; não invente histórico médico, vacinas ou traços que não foram mencionados.",

@@ -2,15 +2,14 @@
 
 import {
   BookOpen,
-  Cat,
   CheckCircle2,
   Clock,
-  Dog,
   MapPin,
   MessageCircle,
   Scale,
   UserRound,
 } from "lucide-react";
+import { EspecieIcon } from "@/components/EspecieIcon";
 import {
   construirLinkWhatsApp,
   formatarPeso,
@@ -28,7 +27,6 @@ interface DogCardProps {
 export function DogCard({ cao, whatsappNumber, onReadStory }: DogCardProps) {
   const { texto: nomeExibicao, semNome } = obterNomeExibicao(cao.nome);
   const especie = obterEspecie(cao.especie);
-  const isGato = especie === "Gato";
   const adotado = cao.status === "adotado";
   const whatsappUrl = construirLinkWhatsApp(cao, whatsappNumber);
 
@@ -42,7 +40,7 @@ export function DogCard({ cao, whatsappNumber, onReadStory }: DogCardProps) {
           src={cao.foto_url}
           alt={
             semNome
-              ? `Fotografia de ${isGato ? "gato" : "cão"} aguardando um nome em ${cao.localizacao}`
+              ? `Fotografia de ${especie.toLowerCase()} aguardando um nome em ${cao.localizacao}`
               : `Fotografia de ${nomeExibicao} (${especie})`
           }
           className="dog-photo"
@@ -60,11 +58,7 @@ export function DogCard({ cao, whatsappNumber, onReadStory }: DogCardProps) {
           className="porte-tag"
           style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
         >
-          {isGato ? (
-            <Cat size={13} aria-hidden="true" />
-          ) : (
-            <Dog size={13} aria-hidden="true" />
-          )}
+          <EspecieIcon especie={especie} size={13} />
           {especie} • {cao.porte}
         </span>
       </div>
@@ -76,11 +70,7 @@ export function DogCard({ cao, whatsappNumber, onReadStory }: DogCardProps) {
 
         <div className="dog-meta-grid">
           <div className="dog-meta-item" title={`Espécie: ${especie}`}>
-            {isGato ? (
-              <Cat size={15} aria-hidden="true" />
-            ) : (
-              <Dog size={15} aria-hidden="true" />
-            )}
+            <EspecieIcon especie={especie} size={15} />
             <span>{especie}</span>
           </div>
 

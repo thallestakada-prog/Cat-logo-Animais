@@ -2,16 +2,15 @@
 
 import { useEffect } from "react";
 import {
-  Cat,
   CheckCircle2,
   Clock,
-  Dog,
   MapPin,
   MessageCircle,
   Scale,
   UserRound,
   X,
 } from "lucide-react";
+import { EspecieIcon } from "@/components/EspecieIcon";
 import {
   construirLinkWhatsApp,
   formatarPeso,
@@ -44,7 +43,6 @@ export function StoryModal({ cao, whatsappNumber, onClose }: StoryModalProps) {
 
   const { texto: nomeExibicao, semNome } = obterNomeExibicao(cao.nome);
   const especie = obterEspecie(cao.especie);
-  const isGato = especie === "Gato";
   const adotado = cao.status === "adotado";
   const whatsappUrl = construirLinkWhatsApp(cao, whatsappNumber);
 
@@ -93,11 +91,7 @@ export function StoryModal({ cao, whatsappNumber, onClose }: StoryModalProps) {
               </div>
 
               <div className="dog-meta-item">
-                {isGato ? (
-                  <Cat size={16} aria-hidden="true" />
-                ) : (
-                  <Dog size={16} aria-hidden="true" />
-                )}
+                <EspecieIcon especie={especie} size={16} />
                 <span>{especie}</span>
               </div>
 

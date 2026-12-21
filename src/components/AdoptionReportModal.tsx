@@ -472,6 +472,7 @@ export function AdoptionReportModal({
                 <option value="todos">Todas</option>
                 <option value="Cachorro">Cachorro</option>
                 <option value="Gato">Gato</option>
+                <option value="Equino">Equino</option>
               </select>
             </div>
 

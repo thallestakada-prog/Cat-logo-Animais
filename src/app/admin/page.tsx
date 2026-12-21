@@ -13,7 +13,7 @@ import { obterEspecie, type AdocaoRegistro, type Cao } from "@/types/cao";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Painel Administrativo — CMTU Londrina | Adoção de Cães e Gatos",
+  title: "Painel Administrativo — CMTU Londrina | Adoção de Cães, Gatos e Equinos",
   description:
     "Cadastro inteligente de cães e gatos com tratamento de imagens por IA e gerenciamento da vitrine de adoção da CMTU Londrina.",
 };

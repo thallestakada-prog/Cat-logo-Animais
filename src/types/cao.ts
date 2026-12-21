@@ -1,4 +1,4 @@
-export type EspecieAnimal = "Cachorro" | "Gato";
+export type EspecieAnimal = "Cachorro" | "Gato" | "Equino";
 export type SexoCao = "Macho" | "Fêmea";
 export type PorteCao = "Pequeno" | "Médio" | "Grande";
 export type StatusCao = "disponivel" | "adotado";
@@ -63,7 +63,7 @@ export interface ProcessamentoAnimalResultado {
   avisoBiometria: string | null;
 }
 
-export const ESPECIES_VALIDAS: EspecieAnimal[] = ["Cachorro", "Gato"];
+export const ESPECIES_VALIDAS: EspecieAnimal[] = ["Cachorro", "Gato", "Equino"];
 export const SEXOS_VALIDOS: SexoCao[] = ["Macho", "Fêmea"];
 export const PORTES_VALIDOS: PorteCao[] = ["Pequeno", "Médio", "Grande"];
 export const STATUS_VALIDOS: StatusCao[] = ["disponivel", "adotado"];
@@ -92,13 +92,16 @@ export function isAdocaoHospital(
 export function obterEspecie(
   especie: string | null | undefined
 ): EspecieAnimal {
-  return especie === "Gato" ? "Gato" : "Cachorro";
+  if (especie === "Gato") return "Gato";
+  if (especie === "Equino") return "Equino";
+  return "Cachorro";
 }
 
 /**
  * Calcula automaticamente o porte com base no peso aproximado em kg e na espécie.
  * Cachorro: <= 10 kg Pequeno | <= 25 kg Médio | > 25 kg Grande
  * Gato: <= 4 kg Pequeno | <= 6.5 kg Médio | > 6.5 kg Grande
+ * Equino: <= 250 kg Pequeno | <= 420 kg Médio | > 420 kg Grande
  */
 export function calcularPortePorPeso(
   pesoKg: number,
@@ -111,6 +114,12 @@ export function calcularPortePorPeso(
   if (especie === "Gato") {
     if (pesoKg <= 4) return "Pequeno";
     if (pesoKg <= 6.5) return "Médio";
+    return "Grande";
+  }
+
+  if (especie === "Equino") {
+    if (pesoKg <= 250) return "Pequeno";
+    if (pesoKg <= 420) return "Médio";
     return "Grande";
   }
 
@@ -198,7 +207,11 @@ export function construirLinkWhatsApp(
   );
   const especie = obterEspecie(cao.especie);
   const fallbackSemNome =
-    especie === "Gato" ? "gatinho sem nome" : "cãozinho sem nome";
+    especie === "Equino"
+      ? "equino sem nome"
+      : especie === "Gato"
+        ? "gatinho sem nome"
+        : "cãozinho sem nome";
   const nomeParaMensagem = cao.nome?.trim() || fallbackSemNome;
   const mensagem = `Olá! Tenho interesse em adotar o(a) ${nomeParaMensagem}, que está em ${cao.localizacao}.`;
   const baseUrl = numero ? `https://wa.me/${numero}` : "https://wa.me/";

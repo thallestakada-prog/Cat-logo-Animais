@@ -141,7 +141,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!Number.isFinite(peso) || peso <= 0 || peso > 150) {
+    if (!Number.isFinite(peso) || peso <= 0 || peso > 1500) {
       return NextResponse.json(
         { error: "Informe um peso aproximado válido em kg." },
         { status: 400 }

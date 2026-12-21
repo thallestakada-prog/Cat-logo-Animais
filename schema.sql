@@ -12,7 +12,7 @@ create extension if not exists "pgcrypto";
 -- -----------------------------------------------------------------------------
 create table if not exists public.caes (
   id uuid primary key default gen_random_uuid(),
-  especie text not null default 'Cachorro' check (especie in ('Cachorro', 'Gato')),
+  especie text not null default 'Cachorro' check (especie in ('Cachorro', 'Gato', 'Equino')),
   nome text,
   sexo text not null check (sexo in ('Macho', 'Fêmea')),
   idade text not null,
@@ -25,25 +25,18 @@ create table if not exists public.caes (
   created_at timestamp with time zone not null default now()
 );
 
--- Migração idempotente para bases já criadas anteriormente (marca registros existentes como 'Cachorro')
+-- Migração idempotente para bases já criadas anteriormente (inclui 'Equino')
 alter table public.caes
   add column if not exists especie text not null default 'Cachorro';
 
-do $$
-begin
-  if not exists (
-    select 1
-    from pg_constraint
-    where conname = 'caes_especie_check'
-      and conrelid = 'public.caes'::regclass
-  ) then
-    alter table public.caes
-      add constraint caes_especie_check check (especie in ('Cachorro', 'Gato'));
-  end if;
-end $$;
+alter table public.caes
+  drop constraint if exists caes_especie_check;
 
-comment on table public.caes is 'Cadastro de cães e gatos disponíveis e adotados na vitrine de adoção.';
-comment on column public.caes.especie is 'Espécie do animal: Cachorro ou Gato (padrão Cachorro).';
+alter table public.caes
+  add constraint caes_especie_check check (especie in ('Cachorro', 'Gato', 'Equino'));
+
+comment on table public.caes is 'Cadastro de cães, gatos e equinos disponíveis e adotados na vitrine de adoção.';
+comment on column public.caes.especie is 'Espécie do animal: Cachorro, Gato ou Equino (padrão Cachorro).';
 comment on column public.caes.nome is 'Nome do animal (opcional; quando nulo ou vazio a vitrine exibe "Aguardando um nome").';
 comment on column public.caes.peso_aproximado is 'Peso aproximado em quilogramas (kg).';
 comment on column public.caes.porte is 'Porte do animal: Pequeno, Médio ou Grande.';
