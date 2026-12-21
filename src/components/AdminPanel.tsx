@@ -28,6 +28,7 @@ import { AdoptionReportModal } from "@/components/AdoptionReportModal";
 import { CmtuBrand } from "@/components/CmtuBrand";
 import { DogEditModal } from "@/components/DogEditModal";
 import { EspecieIcon } from "@/components/EspecieIcon";
+import { ImportPdfEquinosModal } from "@/components/ImportPdfEquinosModal";
 import { SmartUploadForm } from "@/components/SmartUploadForm";
 import {
   formatarCpf,
@@ -78,6 +79,7 @@ export function AdminPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [importPdfOpen, setImportPdfOpen] = useState(false);
 
   const [migrandoFotos, setMigrandoFotos] = useState(false);
   const [migracaoResumo, setMigracaoResumo] = useState<{
@@ -405,6 +407,16 @@ export function AdminPanel({
           />
 
           <div className="header-actions">
+            <button
+              type="button"
+              className="btn btn-adopt btn-sm"
+              onClick={() => setImportPdfOpen(true)}
+              id="admin-open-import-pdf-equinos"
+            >
+              <EspecieIcon especie="Equino" size={15} />
+              Importar Equinos (PDF)
+            </button>
+
             <button
               type="button"
               className="btn btn-primary btn-sm"
@@ -1043,6 +1055,18 @@ export function AdminPanel({
                 (adoptingCao.adocao
                   ? "Dados do adotante atualizados com sucesso!"
                   : "Adoção registrada e dados do adotante salvos!")
+            );
+          }}
+        />
+      )}
+
+      {importPdfOpen && (
+        <ImportPdfEquinosModal
+          onClose={() => setImportPdfOpen(false)}
+          onImported={(novos) => {
+            setCaes((prev) => [...novos, ...prev]);
+            notify(
+              `${novos.length} equino(s) importado(s) do PDF e publicado(s) no catálogo!`
             );
           }}
         />
